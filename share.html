@@ -37,6 +37,12 @@ table{width:100%;border-collapse:collapse;font-size:.93rem}th{text-align:left;fo
 .legend i{display:inline-block;width:.85em;height:.85em;border-radius:3px;margin-right:6px;vertical-align:-.05em}
 audio{display:block;margin:8px auto 0;width:min(100%,440px)}
 .scroll{overflow-x:auto}
+.latest{display:inline-block;margin:0 0 8px;padding:2px 10px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:.8rem;font-weight:600}
+details.old summary{cursor:pointer;list-style:none;align-items:center}
+details.old summary::-webkit-details-marker{display:none}
+details.old summary::after{content:"▾";margin-left:6px;color:var(--soft)}
+details.old[open] summary::after{content:"▴"}
+details.old[open] summary{margin-bottom:8px}
 @media print{.btn,audio{display:none!important}body{background:#fff}.card{border:0;padding:8px 0}}
 </style>
 </head>
@@ -66,10 +72,14 @@ async function decode(code){const b=atob(code.replace(/-/g,'+').replace(/_/g,'/'
   if(d.holding){html+=`<p class="big">Now working on: ${esc(d.holding)}</p><div class="bar"><i style="width:${Math.round(100*d.passed/d.total)}%"></i></div>
     <p class="muted" style="margin:0">${d.passed} of ${d.total} reading levels passed${d.avg!=null?` · average accuracy ${d.avg}%`:''}</p>`;}
   html+='</div>';
-  for(const t of d.tests){const isList=/^דרגא/.test(t.title);
-    html+=`<div class="card"><div class="top"><div><h2 class="${isList?'':'he'}" style="margin:0">${esc(t.title)}</h2><p class="muted" style="margin:2px 0">${fmt(t.date)} · ${t.mk[0]} nikud · ${t.mk[1]} letter · ${t.mk[2]} skipped</p></div>${scoreChip(t.score)}</div>
-      <ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
-      ${verse(t.text,t.marks,isList)}${t.audio?`<audio controls preload="none" src="${esc(t.audio)}"></audio>`:''}</div>`;}
+  const tests=[...d.tests].sort((x,y)=>new Date(y.date)-new Date(x.date));
+  const body=t=>{const isList=/^דרגא/.test(t.title);return `<ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
+      ${verse(t.text,t.marks,isList)}${t.audio?`<audio controls preload="none" src="${esc(t.audio)}"></audio>`:''}`;};
+  const head=t=>{const isList=/^דרגא/.test(t.title);return `<div><h2 class="${isList?'':'he'}" style="margin:0">${esc(t.title)}</h2><p class="muted" style="margin:2px 0">${fmt(t.date)} · ${t.mk[0]} nikud · ${t.mk[1]} letter · ${t.mk[2]} skipped</p></div>${scoreChip(t.score)}`;};
+  tests.forEach((t,i)=>{
+    if(i===0)html+=`<div class="card"><p class="latest">Latest test</p><div class="top">${head(t)}</div>${body(t)}</div>`;
+    else{if(i===1)html+=`<h2 style="margin:18px 4px 8px">Earlier tests <span class="muted" style="font-weight:400;font-size:.9rem">(tap to open)</span></h2>`;
+      html+=`<details class="card old"><summary class="top">${head(t)}</summary>${body(t)}</details>`;}});
   if(d.skills){html+=`<div class="card"><h2>Reading levels</h2><div class="scroll"><table><tr><th>Level</th><th>Skill</th><th>Status</th><th>Score</th></tr>`+
     d.skills.map(s=>`<tr><td><b>${esc(s.n)}</b></td><td>${esc(s.d)} <span class="he">${s.ex!=='—'?esc(s.ex):''}</span></td><td><span class="chip ${chipClass(s.st)}">${esc(s.st)}</span></td><td>${s.sc!=null?s.sc+'%':''}</td></tr>`).join('')+'</table></div></div>';}
   html+=`<p class="muted" style="text-align:center">Recordings in this link are available for 30 days from ${fmt(d.made)}.</p>`;

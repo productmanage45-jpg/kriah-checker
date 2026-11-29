@@ -39,6 +39,8 @@ const css=document.createElement('style');css.textContent=`
 .rp-ws .verse{font-size:clamp(1.6rem,4.5vw,2.4rem);cursor:default}.rp-ws .verse .L{cursor:default}.rp-ws .verse .L:hover{background:none}
 .rp-ws{padding:10px 4px 16px}.rp-ws audio{margin:6px auto}.rp-ws .rec-row{margin-top:4px}
 .rp-small{padding:4px 10px;font-size:.85rem}
+.rp-wsbox{border:1px dashed var(--line);border-radius:14px;padding:4px 14px 14px;margin-top:12px}
+.rp-chips{display:flex;flex-wrap:wrap;gap:6px 16px}.rp-chips label{display:flex;align-items:center;gap:5px}.rp-chips input{width:18px;height:18px;min-height:0}
 @media print{header,#msg,nav,.no-print,section.card:not(#rp-card),#v-reports>.card:not(#rp-card){display:none!important}
   body{background:#fff;color:#000}.wrap{max-width:none;padding:0}#rp-card{border:0;box-shadow:none}.rp-grid{display:none}}`;
 document.head.append(css);
@@ -121,6 +123,15 @@ function drawCard(sid){
       <div><b>${mine.length?fmtDate(mine[mine.length-1].created_at):'—'}</b>last test</div></div>
     <h3 style="font-size:1rem;margin:14px 0 4px">What to practice</h3>
     <p style="margin:0">${nkTop.length?'Nikud mistakes: '+nkTop.map(([n,k])=>`<b>${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${ltTop.length?'Letter mistakes: '+ltTop.map(([n,k])=>`<b class="rp-he">${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${miss?`Skipped letters: ${miss}.`:''}${!nkTop.length&&!ltTop.length&&!miss?'No mistakes recorded yet.':''}</p>
+    <div class="no-print rp-wsbox">
+      <h3 style="font-size:1rem;margin:14px 0 6px">Practice worksheet</h3>
+      <div class="rp-chips">${Object.keys(NK).map(n=>`<label><input type="checkbox" value="${n}" data-wsn ${nkTop.slice(0,3).some(([x])=>x===n)?'checked':''}> ${n} <span class="rp-he">${NK_SHOW[n]}</span></label>`).join('')}</div>
+      <div class="row" style="margin-top:8px">
+        <div><label class="f" for="ws-letters">Letters (optional)</label><input id="ws-letters" dir="rtl" style="width:9em" value="${esc(ltTop.slice(0,3).map(([x])=>x).join(' '))}"></div>
+        <div><label class="f" for="ws-per">Words per section</label><input id="ws-per" type="number" min="4" max="30" value="8" style="width:6em"></div>
+        <button class="btn primary" type="button" data-ws-make="1">Create worksheet</button>
+        <button class="btn" type="button" data-ws-test="1">Test with these words</button></div>
+    </div>
     <h3 style="font-size:1rem;margin:16px 0 4px">Skills</h3>
     <div class="scroll"><table><tr><th>Darga</th><th>Skill</th><th>Status</th><th>Score</th><th>Tested</th></tr>${skills}</table></div>
     <h3 style="font-size:1rem;margin:16px 0 4px">Recent tests</h3>
@@ -136,7 +147,7 @@ function summarize(sid){const s=students.find(x=>x.id===sid),c=classes.find(x=>x
   return{s,name:s?.name||'',cls:c?.name||'',holding:h?`דרגא ${h.n}${h.p?' · '+h.p:''} — ${h.d}`:'All dargas passed',passed,total:LEVELS.length,
     avg:scored.length?Math.round(scored.reduce((a,t)=>a+t.score,0)/scored.length):null,
     skills:LEVELS.map(l=>{const t=by.get(l.id);return{n:l.n,d:l.d,ex:l.ex,st:statusOf(t?.score)[0],sc:t?.score??null};}),tests:mine};}
-async function reportPayload(sum){const list=[];for(const t of sum.tests.slice(-5).reverse())list.push(testPayload(t,await signed(t.audio_path,MONTH)));
+async function reportPayload(sum){const list=[];for(const t of sum.tests.slice(-10).reverse())list.push(testPayload(t,await signed(t.audio_path,MONTH)));
   return{v:1,name:sum.name,cls:sum.cls,made:Date.now(),holding:sum.holding,passed:sum.passed,total:sum.total,avg:sum.avg,skills:sum.skills,tests:list};}
 function emailText(name,cls,link){
   return{subject:`Kriah report: ${name}`,
@@ -172,6 +183,49 @@ $('rp-bulk').addEventListener('click',async e=>{const b=e.target.closest('button
   else window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(r.email)}&su=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`,'_blank');
   b.textContent='Opened ✓';});
 
+// ---- Tailored practice worksheets ----
+const NK={komatz:'\u05B8',patach:'\u05B7',tzeirei:'\u05B5',segol:'\u05B6',chirik:'\u05B4',cholam:'\u05B9',kubutz:'\u05BB',shuruk:'\u05D5\u05BC',sheva:'\u05B0'};
+const NK_SHOW={komatz:'בָ',patach:'בַ',tzeirei:'בֵ',segol:'בֶ',chirik:'בִ',cholam:'בֹ',kubutz:'בֻ',shuruk:'בוּ',sheva:'בְ'};
+const POOL_LEVEL={'4':4,'6':6,'7':7,'8':8,'9':9,'10':10,'11':11,'12':12,'13':13,'sofi1':13.5,'15':15,'16':16,'18':18,'21':21,'sofi2':28};
+const pickR=a=>a[Math.floor(Math.random()*a.length)],shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const PLAIN='בגדזטכלמנסצקרשת'.split(''),FIN={'כ':'ך','מ':'ם','נ':'ן','פ':'ף','צ':'ץ'};
+const withDots=(c,first)=>c==='ש'?'ש\u05C1':('בכפת'.includes(c)&&first?c+'\u05BC':c);
+function practiceSyllable(mark,letter){                      // made-up practice word using the focus nikud or letter
+  const v=[NK.komatz,NK.patach,NK.tzeirei,NK.segol,NK.chirik];
+  const a=letter||pickR(PLAIN),b=pickR(PLAIN),m1=mark||pickR(v);
+  const vow=m=>m===NK.shuruk?'\u05D5\u05BC':m;
+  if(m1===NK.sheva)return withDots(a,true)+NK.sheva+withDots(b,false)+pickR(v)+(FIN[pickR(PLAIN)]||'');
+  return withDots(a,true)+(a==='ו'?'':'')+vow(m1)+withDots(b,false)+vow(mark&&Math.random()<.5?mark:pickR(v))+(Math.random()<.5?(FIN[pickR(PLAIN)]||pickR('דלרת'.split(''))):'');}
+async function practiceSections(sid,nikud,letters,per){
+  let pools={};try{pools=await window.loadRealWords?.()||{};}catch{}
+  const mine=tests.filter(t=>t.student_id===sid),h=holding(latestByLevel(mine));
+  const hold=!h?99:h.id==='sofi1'?13.5:h.id==='sofi2'?28:(+h.n||1);
+  const allowed=[...new Set(Object.entries(pools).filter(([k])=>(POOL_LEVEL[k]??99)<=Math.max(hold,4)).flatMap(([,v])=>v))];
+  const sections=[];
+  for(const n of nikud){const m=NK[n];const real=shuf(allowed.filter(w=>w.includes(m))).slice(0,Math.ceil(per/2));
+    const out=[...real];let g=0;while(out.length<per&&g++<200){const w=practiceSyllable(m);if(!out.includes(w))out.push(w);}
+    sections.push({title:`${n} ${NK_SHOW[n]}`,words:shuf(out)});}
+  for(const l of letters){const forms=[l,FIN[l]].filter(Boolean);const real=shuf(allowed.filter(w=>forms.some(f=>w.includes(f)))).slice(0,Math.ceil(per/2));
+    const out=[...real];let g=0;while(out.length<per&&g++<200){const w=practiceSyllable(null,l);if(!out.includes(w))out.push(w);}
+    sections.push({title:`Letter ${l}`,words:shuf(out)});}
+  return sections;}
+function wsChoice(){const nikud=[...$('rp-card').querySelectorAll('[data-wsn]:checked')].map(i=>i.value);
+  const letters=[...new Set(($('ws-letters').value||'').replace(/[^\u05D0-\u05EA]/g,' ').split(/\s+/).filter(Boolean).map(x=>x[0]))];
+  const per=Math.max(4,Math.min(30,+$('ws-per').value||8));return{nikud,letters,per};}
+function openWorksheet(name,sections){
+  const w=window.open('','_blank');if(!w){msg('Allow pop-ups for this site to open the worksheet.');return;}
+  const cells=s=>s.words.map(x=>`<div class="c">${esc(x)}</div>`).join('');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Kriah practice · ${esc(name)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>body{font-family:Rubik,sans-serif;margin:24px;color:#1f2a24}h1{font-size:1.4rem;margin:0}p{margin:4px 0 14px;color:#5b6b62}
+h2{font-size:1.05rem;margin:18px 0 8px;border-bottom:2px solid #24577a;padding-bottom:4px}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;direction:rtl}.c{border:1px solid #cfd8d1;border-radius:10px;padding:14px 6px;text-align:center;font:700 2.2rem/1.3 'Frank Ruhl Libre',serif}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}button{font:600 1rem Rubik;padding:10px 16px;border-radius:10px;border:0;background:#24577a;color:#fff;cursor:pointer}
+@media print{button{display:none}body{margin:10mm}.c{break-inside:avoid}}</style></head><body>
+<div class="top"><div><h1>Kriah practice: ${esc(name)}</h1><p>${new Date().toLocaleDateString()} · Read each word clearly. Practice every day until it's easy.</p></div><button onclick="print()">Print</button></div>
+${sections.map(s=>`<h2>${esc(s.title)}</h2><div class="g">${cells(s)}</div>`).join('')}</body></html>`);
+  w.document.close();}
+
 // ---- Worksheets (marked passage + recording) and parent links ----
 function testPayload(t,audio){const d=mistakeDetails(t);
   return{date:t.created_at,title:t.passage_title,score:t.score,text:t.passage_text,marks:(t.teacher_marks||[]).map(m=>[m.w,m.c,m.type[0]]),
@@ -193,6 +247,15 @@ async function share(obj){
 const MONTH=60*60*24*30;
 $('rp-card').addEventListener('click',async e=>{
   const ws=e.target.closest('[data-ws]'),sh=e.target.closest('[data-share-test]'),rp=e.target.closest('[data-share-report]');
+  const mk=e.target.closest('[data-ws-make]'),wt=e.target.closest('[data-ws-test]');
+  if(mk||wt){const c=wsChoice();if(!c.nikud.length&&!c.letters.length){msg('Choose at least one nekudah or letter.');return;}
+    msg('Making the worksheet…');const sections=await practiceSections(student,c.nikud,c.letters,c.per);msg('');
+    const st=students.find(x=>x.id===student);
+    if(mk){openWorksheet(st?.name||'',sections);return;}
+    const words=sections.flatMap(s=>s.words);
+    document.querySelector('[data-view=test]').click();$('t-class').value=st.class_id;fillStudents('t-class','t-student',false);$('t-student').value=student;
+    $('t-type').value='passage';await setupReading();$('t-source').value='custom';await loadSource();$('t-custom').value=words.join(' ');
+    tMarks.clear();drawTest();msg('Practice words loaded. Press Record when ready.');return;}
   if(ws){const row=$('ws-'+ws.dataset.ws),t=tests.find(x=>x.id===ws.dataset.ws);row.hidden=!row.hidden;ws.textContent=row.hidden?'Worksheet':'Hide';
     const cell=row.querySelector('td');if(row.hidden||cell.dataset.done)return;cell.dataset.done='1';
     cell.innerHTML=`<ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
