@@ -57,7 +57,8 @@ textarea{width:100%}
 .rec-row{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
 #rec{width:88px;height:88px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);font:600 1rem Rubik,sans-serif;cursor:pointer}
 #rec.on{background:var(--miss)}
-#timer{font-variant-numeric:tabular-nums;color:var(--soft);min-width:4ch}
+#timer{font-variant-numeric:tabular-nums;font-weight:600;font-size:1.35rem;color:var(--accent);min-width:4ch}
+#rec.on~#timer{color:var(--miss)}
 audio{display:block;margin:12px auto 0;width:min(100%,460px)}
 table{width:100%;border-collapse:collapse;font-size:.95rem}
 th{text-align:left;font-weight:500;color:var(--soft);font-size:.85rem;padding:6px;border-bottom:1px solid var(--line)}
@@ -278,6 +279,8 @@ const cmpClass=(a,b)=>{const x=classKey(a.name),y=classKey(b.name);return x[0].l
 function splitName(n){const p=String(n||'').trim().split(/\s+/);return p.length>1?{last:p[p.length-1],first:p.slice(0,-1).join(' ')}:{last:p[0]||'',first:''};}
 const studentLabel=s=>{const{last,first}=splitName(s?.name);return first?`${last}, ${first}`:last;};
 const cmpStudent=(a,b)=>{const x=splitName(a.name),y=splitName(b.name);return x.last.localeCompare(y.last)||x.first.localeCompare(y.first);};
+// Reading time, e.g. 1:05
+const fmtTime=s=>{if(s==null||!isFinite(s))return '—';const t=Math.round(s);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;};
 async function loadRoster(){
   const c=await sb.from('classes').select('*').order('name');const s=await sb.from('students').select('*').eq('active',true).order('name');
   if(c.error||s.error){msg('Could not load classes. Check the database setup.');return;}
@@ -380,7 +383,7 @@ $('rec').onclick=async()=>{
   try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
     chunks=[];recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>e.data.size&&chunks.push(e.data);
     recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());clearInterval(tick);$('rec').classList.remove('on');$('rec').textContent='Record again';
-      blob=new Blob(chunks,{type:recorder.mimeType});blob.duration=(Date.now()-recStart)/1000;$('t-play').src=URL.createObjectURL(blob);$('t-play').hidden=false;updateSave();msg('Recording ready. Check the marks, then Save test.');};
+      blob=new Blob(chunks,{type:recorder.mimeType});blob.duration=(Date.now()-recStart)/1000;$('t-play').src=URL.createObjectURL(blob);$('t-play').hidden=false;updateSave();msg(`Reading time: ${fmtTime(blob.duration)}. Check the marks, then Save test.`);};
     recorder.start();recStart=Date.now();$('rec').classList.add('on');$('rec').textContent='Stop';blob=null;updateSave();
     tick=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('timer').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;},250);
     msg('Recording… mark mistakes as the student reads.');
@@ -435,9 +438,9 @@ async function loadTests(){
   else{if($('r-class').value)q=q.eq('class_id',$('r-class').value);if($('r-student').value)q=q.eq('student_id',$('r-student').value);}
   const r=await q;if(r.error){msg('Could not load tests.');return;}tests=r.data;
   const name=id=>id?(students.some(s=>s.id===id)?studentLabel(students.find(s=>s.id===id)):'(removed)'):'★ Training';
-  $('r-table').innerHTML='<tr><th>Date</th><th>Student</th><th>Passage</th><th>Teacher marks</th><th>AI agreement</th></tr>'+tests.map(t=>{
+  $('r-table').innerHTML='<tr><th>Date</th><th>Student</th><th>Passage</th><th>Teacher marks</th><th>AI agreement</th><th>Time</th></tr>'+tests.map(t=>{
     const c=t.ai_marks?compare(listToMarks(t.teacher_marks),listToMarks(t.ai_marks)):null;
-    return `<tr class="click" data-id="${t.id}"><td>${new Date(t.created_at).toLocaleString()}</td><td>${esc(name(t.student_id))}</td><td>${esc(t.passage_title)}</td><td>${(t.teacher_marks||[]).length}</td><td>${c?`${c.agree} agree · ${c.missed} missed · ${c.extra} false`:'not checked'}</td></tr>`;}).join('');
+    return `<tr class="click" data-id="${t.id}"><td>${new Date(t.created_at).toLocaleString()}</td><td>${esc(name(t.student_id))}</td><td>${esc(t.passage_title)}</td><td>${(t.teacher_marks||[]).length}</td><td>${c?`${c.agree} agree · ${c.missed} missed · ${c.extra} false`:'not checked'}</td><td>${fmtTime(t.duration)}</td></tr>`;}).join('');
   drawStats();
 }
 $('r-load').onclick=loadTests;
@@ -451,7 +454,7 @@ function drawStats(){const done=tests.filter(t=>t.ai_marks);$('r-stats-box').hid
     `<div class="stat"><b>${v.a}/${v.a+v.m}</b>${names[k]} mistakes the AI caught<br><span class="muted">${v.e} false alarms</span></div>`).join('');}
 $('r-table').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;current=tests.find(t=>t.id===tr.dataset.id);
   rMarks=listToMarks(current.teacher_marks);$('r-detail').hidden=false;
-  $('r-title').textContent=`${current.student_id?(students.find(s=>s.id===current.student_id)?.name||''):'★ Training'} · ${current.passage_title} · ${new Date(current.created_at).toLocaleDateString()}`;
+  $('r-title').textContent=`${current.student_id?(students.find(s=>s.id===current.student_id)?.name||''):'★ Training'} · ${current.passage_title} · ${new Date(current.created_at).toLocaleDateString()} · ⏱ ${fmtTime(current.duration)}`;
   const u=await sb.storage.from('recordings').createSignedUrl(current.audio_path,3600);$('r-play').src=u.data?.signedUrl||'';
   drawReview();$('r-detail').scrollIntoView({behavior:'smooth'});};
 function drawReview(){const ai=$('r-showai').checked&&current.ai_marks?listToMarks(current.ai_marks):null;

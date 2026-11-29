@@ -75,7 +75,7 @@ async function decode(code){const b=atob(code.replace(/-/g,'+').replace(/_/g,'/'
   const tests=[...d.tests].sort((x,y)=>new Date(y.date)-new Date(x.date));
   const body=t=>{const isList=/^דרגא/.test(t.title);return `<ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
       ${verse(t.text,t.marks,isList)}${t.audio?`<audio controls preload="none" src="${esc(t.audio)}"></audio>`:''}`;};
-  const head=t=>{const isList=/^דרגא/.test(t.title);return `<div><h2 class="${isList?'':'he'}" style="margin:0">${esc(t.title)}</h2><p class="muted" style="margin:2px 0">${fmt(t.date)} · ${t.mk[0]} nikud · ${t.mk[1]} letter · ${t.mk[2]} skipped</p></div>${scoreChip(t.score)}`;};
+  const head=t=>{const isList=/^דרגא/.test(t.title);return `<div><h2 class="${isList?'':'he'}" style="margin:0">${esc(t.title)}</h2><p class="muted" style="margin:2px 0">${fmt(t.date)}${t.time?` · ⏱ ${esc(t.time)}`:''} · ${t.mk[0]} nikud · ${t.mk[1]} letter · ${t.mk[2]} skipped</p></div>${scoreChip(t.score)}`;};
   tests.forEach((t,i)=>{
     if(i===0)html+=`<div class="card"><p class="latest">Latest test</p><div class="top">${head(t)}</div>${body(t)}</div>`;
     else{if(i===1)html+=`<h2 style="margin:18px 4px 8px">Earlier tests <span class="muted" style="font-weight:400;font-size:.9rem">(tap to open)</span></h2>`;

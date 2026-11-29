@@ -69,7 +69,7 @@ $('rp-class').onchange=()=>{$('rp-bulk').hidden=true;load();};$('rp-refresh').on
 async function load(){
   cls=$('rp-class').value;if(!cls){$('rp-overview').innerHTML='<p>Add a class first.</p>';return;}
   msg('Loading…');
-  const r=await sb.from('tests').select('id,student_id,passage_title,passage_text,teacher_marks,created_at,audio_path').eq('class_id',cls).order('created_at',{ascending:true}).limit(5000);
+  const r=await sb.from('tests').select('id,student_id,passage_title,passage_text,teacher_marks,created_at,audio_path,duration').eq('class_id',cls).order('created_at',{ascending:true}).limit(5000);
   if(r.error){msg('Could not load tests.');return;}msg('');
   tests=r.data.map(t=>({...t,score:score(t),level:titleToLevel.get(t.passage_title)||null}));
   drawOverview();if(student&&students.some(s=>s.id===student&&s.class_id===cls))drawCard(student);else $('rp-card').hidden=true;
@@ -105,7 +105,7 @@ function drawCard(sid){
     return `<tr><td><b>${esc(l.n)}</b></td><td>${esc(l.d)} <span class="rp-he">${l.ex!=='—'?esc(l.ex):''}</span></td>
       <td><span class="rp-chip rp-${cl}">${label}</span></td><td>${t?t.score+'%':''}${best.get(l.id)!=null&&best.get(l.id)!==t?.score?` (best ${best.get(l.id)}%)`:''}</td><td>${t?fmtDate(t.created_at):''}</td></tr>`;}).join('');
   const rows=mine.slice(-12).reverse().map(t=>{const d=mistakeDetails(t),[label,cl]=statusOf(t.score);
-    return `<tr><td>${fmtDate(t.created_at)}</td><td class="${t.level?'':'rp-he'}">${esc(t.passage_title)}</td><td><span class="rp-chip rp-${cl}">${t.score!=null?t.score+'%':'—'}</span></td>
+    return `<tr><td>${fmtDate(t.created_at)}${t.duration?`<br><span class="muted">⏱ ${readTime(t)}</span>`:''}</td><td class="${t.level?'':'rp-he'}">${esc(t.passage_title)}</td><td><span class="rp-chip rp-${cl}">${t.score!=null?t.score+'%':'—'}</span></td>
       <td>${d.nikud.length} nikud · ${d.letter.length} letter · ${d.missing} missing</td>
       <td class="no-print"><button class="btn rp-small" type="button" data-ws="${t.id}">Worksheet</button></td></tr>
       <tr id="ws-${t.id}" hidden><td colspan="5" class="rp-ws"></td></tr>`;}).join('');
@@ -313,9 +313,11 @@ ${sections.map(s=>`<h2>${esc(s.title)}</h2><div class="g">${cells(s)}</div>`).jo
   w.document.close();}
 
 // ---- Worksheets (marked passage + recording) and parent links ----
+// Reading time and speed, e.g. "0:23 · 31 words/min"
+function readTime(t){const n=splitWords(t.passage_text||'').length;return `${fmtTime(t.duration)}${t.duration>0?` · ${Math.round(n/(t.duration/60))} words/min`:''}`;}
 function testPayload(t,audio){const d=mistakeDetails(t);
   return{date:t.created_at,title:t.passage_title,score:t.score,text:t.passage_text,marks:(t.teacher_marks||[]).map(m=>[m.w,m.c,m.type[0]]),
-    mk:[d.nikud.length,d.letter.length,d.missing],audio:audio||null};}
+    mk:[d.nikud.length,d.letter.length,d.missing],audio:audio||null,time:t.duration?readTime(t):null};}
 async function signed(path,secs){if(!path)return null;const r=await sb.storage.from('recordings').createSignedUrl(path,secs);return r.data?.signedUrl||null;}
 async function encode(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));
   const z=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
