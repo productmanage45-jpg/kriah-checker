@@ -123,11 +123,21 @@ function fits(n,word){
 const LEVELS_WITH_REAL=['4','6','7','8','9','10','11','12','13','sofi1','15','16','18','21','sofi2'];
 function clean(t){return String(t).replace(/<[^>]+>/g,'').replace(/&[a-z]+;/g,' ').replace(/\{[^}]*\}/g,'')
   .replace(/[\u0591-\u05AF\u05BD\u05BF\u05C0\u05C3-\u05C6]/g,'').replace(/\u05BE/g,' ').replace(/[^\u05B0-\u05EA\s]/g,' ');}
+// Whole Tanach (Hebrew numbering). Aramaic chapters (Daniel 2–7, Ezra 4–7) are left out.
+const TANACH=[['Genesis',50],['Exodus',40],['Leviticus',27],['Numbers',36],['Deuteronomy',34],['Joshua',24],['Judges',21],['I Samuel',31],['II Samuel',24],
+  ['I Kings',22],['II Kings',25],['Isaiah',66],['Jeremiah',52],['Ezekiel',48],['Hosea',14],['Joel',4],['Amos',9],['Obadiah',1],['Jonah',4],['Micah',7],
+  ['Nahum',3],['Habakkuk',3],['Zephaniah',3],['Haggai',2],['Zechariah',14],['Malachi',3],['Psalms',150],['Proverbs',31],['Job',42],['Song of Songs',8],
+  ['Ruth',4],['Lamentations',5],['Ecclesiastes',12],['Esther',10],['Daniel',12,[2,7]],['Ezra',10,[4,7]],['Nehemiah',13],['I Chronicles',29],['II Chronicles',36]];
+function tanachRefs(){const refs=[];
+  for(const[book,n,skip]of TANACH){const ranges=skip?[[1,skip[0]-1],[skip[1]+1,n]]:[[1,n]];
+    for(const[a,b]of ranges)for(let s=a;s<=b;s+=25)refs.push(`${book}.${s}-${Math.min(s+24,b)}`);}
+  return refs;}
 async function build(onProgress){
-  const words=new Set();const parts=[];for(let s=1;s<=50;s+=10)parts.push(`Genesis.${s}-${Math.min(s+9,50)}`);for(let s=1;s<=40;s+=10)parts.push(`Exodus.${s}-${Math.min(s+9,40)}`);
-  let k=0;for(const ref of parts){k++;onProgress?.(k,parts.length);
-    const j=await(await fetch('https://www.sefaria.org/api/v3/texts/'+ref+'?version=hebrew|Miqra%20according%20to%20the%20Masorah')).json();
-    for(const line of[].concat(j.versions[0].text).flat(4))for(const w of clean(line).split(/\s+/))if(w&&/[\u05D0-\u05EA]/.test(w))words.add(w);}
+  const words=new Set(),parts=tanachRefs();let done=0;
+  const one=async ref=>{try{const j=await(await fetch('https://www.sefaria.org/api/v3/texts/'+encodeURIComponent(ref)+'?version=hebrew|Miqra%20according%20to%20the%20Masorah')).json();
+      for(const line of[].concat(j.versions?.[0]?.text??[]).flat(4))for(const w of clean(line).split(/\s+/))if(w&&/[\u05D0-\u05EA]/.test(w))words.add(w);}catch{}
+    onProgress?.(++done,parts.length);};
+  for(let i=0;i<parts.length;i+=4)await Promise.all(parts.slice(i,i+4).map(one));   // four at a time
   const pools={};for(const n of LEVELS_WITH_REAL)pools[n]=[];
   for(const w of words)for(const n of LEVELS_WITH_REAL)if(fits(n,w))pools[n].push(w);
   return pools;}
@@ -135,9 +145,9 @@ return{build};})();
 let REAL=null;
 window.loadRealWords=async function(){
   if(REAL)return REAL;
-  try{const c=localStorage.getItem('kriah-realwords-v1');if(c){REAL=JSON.parse(c);return REAL;}}catch{}
-  const pools=await RW.build();for(const k in pools)pools[k]=shuffle(pools[k]).slice(0,800);
-  REAL=pools;try{localStorage.setItem('kriah-realwords-v1',JSON.stringify(pools));}catch{}return REAL;};
+  try{const c=localStorage.getItem('kriah-realwords-v2');if(c){REAL=JSON.parse(c);return REAL;}}catch{}
+  const pools=await RW.build();for(const k in pools)pools[k]=shuffle(pools[k]).slice(0,1500);
+  REAL=pools;try{localStorage.setItem('kriah-realwords-v2',JSON.stringify(pools));}catch{}return REAL;};
 const realKey=l=>l.id.startsWith('sofi')?l.id:l.n;
 function wordsFor(l,count){
   if(l.words)return fill(l.words,count||10);
