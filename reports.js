@@ -149,9 +149,44 @@ function summarize(sid){const s=students.find(x=>x.id===sid),c=classes.find(x=>x
     skills:LEVELS.map(l=>{const t=by.get(l.id);return{n:l.n,d:l.d,ex:l.ex,st:statusOf(t?.score)[0],sc:t?.score??null};}),tests:mine};}
 async function reportPayload(sum){const list=[];for(const t of sum.tests.slice(-10).reverse())list.push(testPayload(t,await signed(t.audio_path,MONTH)));
   return{v:1,name:sum.name,cls:sum.cls,made:Date.now(),holding:sum.holding,passed:sum.passed,total:sum.total,avg:sum.avg,skills:sum.skills,tests:list};}
-function emailText(name,cls,link){
-  return{subject:`Kriah report: ${name}`,
-    body:`Dear parents of ${name},\n\nHere is ${name}'s kriah report from ${cls}. You can see each reading test with the mistakes marked, and listen to the recordings:\n\n${link}\n\nThe recordings in this link are available for 30 days.\n\nThank you,\nOholei Torah`};}
+// ---- Parent emails: designed HTML email, sent from the teacher's Gmail or pasted into Gmail ----
+// The school's Google OAuth Client ID (not a secret). Empty = the "Send from my Gmail" buttons stay hidden.
+const GOOGLE_CLIENT_ID='';
+function emailText(r){
+  const first=splitName(r.name).first||r.name;
+  return{subject:`Kriah report: ${r.name}`,
+    body:`Dear Parents of ${r.name} sheyichye,\n\nHere is ${first}'s kriah report from ${r.cls}. You can see each reading test with the mistakes marked, and listen to the recordings:\n\n${r.link}\n\nThe recordings in this link are available for 30 days.\n\nThank you,\nOholei Torah`};}
+const scoreColors=s=>s==null?['#5b6b62','#eef2ef']:s>=95?['#2f7d52','#dcefe3']:s>=85?['#3f7a4f','#e3f1e6']:s>=70?['#7a5600','#ffe58f']:['#b8441a','#fbe1d3'];
+function emailHtml(r){
+  const e=esc,first=splitName(r.name).first||r.name,pct=r.total?Math.round(100*r.passed/r.total):0,[fg,bg]=scoreColors(r.latest?.score);
+  const latest=r.latest?`<tr><td style="padding:14px 18px;border-top:1px solid #e3e9e4">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td style="font-size:13px;color:#5b6b62">Latest test</td>
+        <td rowspan="2" align="right" style="vertical-align:middle"><span style="display:inline-block;background:${bg};color:${fg};font-weight:bold;font-size:18px;padding:6px 14px;border-radius:999px">${r.latest.score!=null?r.latest.score+'%':'—'}</span></td></tr>
+        <tr><td style="font-size:16px;font-weight:bold;color:#1f2a24"><span dir="auto">${e(r.latest.title)}</span> <span style="font-weight:normal;color:#5b6b62;font-size:13px">· ${e(new Date(r.latest.date).toLocaleDateString())}</span></td></tr></table></td></tr>`:'';
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#f3f6f1">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6f1;font-family:Arial,Helvetica,sans-serif"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #d8e0d9;border-radius:14px;overflow:hidden">
+  <tr><td style="background:#24577a;padding:18px 22px">
+    <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+      <td style="width:46px;height:46px;background:#ffffff;border-radius:11px;text-align:center;vertical-align:middle;font:bold 30px Georgia,'Times New Roman',serif;color:#24577a">א</td>
+      <td style="padding-left:14px;color:#ffffff"><div style="font-size:19px;font-weight:bold">Kriah Report</div><div style="font-size:13px;color:#d6e4ee">Oholei Torah · ${e(r.cls||'')}</div></td></tr></table></td></tr>
+  <tr><td style="padding:22px 24px 8px;font-size:15px;line-height:1.6;color:#1f2a24">
+    Dear Parents of <b>${e(r.name)}</b> sheyichye,<br><br>Here is ${e(first)}'s kriah report. You can see each reading test with the mistakes marked, and listen to ${e(first)} reading.</td></tr>
+  <tr><td style="padding:10px 24px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7faf8;border:1px solid #e3e9e4;border-radius:12px">
+      <tr><td style="padding:16px 18px 6px"><div style="font-size:13px;color:#5b6b62">Now working on</div>
+        <div style="font-size:17px;font-weight:bold;color:#1f2a24;margin-top:2px;text-align:left"><span dir="auto">${e(r.holding||'')}</span></div></td></tr>
+      <tr><td style="padding:6px 18px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#d8e0d9;border-radius:999px"><tr>
+        ${pct>0?`<td width="${pct}%" style="background:#2f7d52;height:12px;border-radius:999px;font-size:1px;line-height:1px">&nbsp;</td>`:''}${pct<100?`<td style="height:12px;font-size:1px;line-height:1px">&nbsp;</td>`:''}</tr></table></td></tr>
+      <tr><td style="padding:2px 18px 14px;font-size:13px;color:#5b6b62">${r.passed} of ${r.total} reading levels passed${r.avg!=null?` · average accuracy ${r.avg}%`:''}</td></tr>
+      ${latest}
+    </table></td></tr>
+  <tr><td align="center" style="padding:20px 24px 6px">
+    <a href="${e(r.link)}" style="display:inline-block;background:#24577a;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:10px">View the full report &amp; recordings</a></td></tr>
+  <tr><td style="padding:14px 24px 22px;font-size:12.5px;line-height:1.6;color:#5b6b62">
+    The recordings in this link are available for 30 days.<br><br>Thank you,<br><b style="color:#1f2a24">Oholei Torah</b></td></tr>
+</table></td></tr></table></body></html>`;}
 const csvCell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 let bulkRows=[];
 $('rp-email').onclick=async()=>{
@@ -159,28 +194,79 @@ $('rp-email').onclick=async()=>{
   $('rp-email').disabled=true;bulkRows=[];let n=0;
   try{for(const k of kids){n++;msg(`Preparing parent emails… ${n} of ${kids.length}`);const sum=summarize(k.id);
       if(!sum.tests.length){bulkRows.push({name:k.name,email:k.parent_email||'',link:null});continue;}
-      const link=await makeLink(await reportPayload(sum));bulkRows.push({name:k.name,email:k.parent_email||'',link,cls:sum.cls});}
+      const last=sum.tests[sum.tests.length-1];
+      const link=await makeLink(await reportPayload(sum));
+      bulkRows.push({name:k.name,email:k.parent_email||'',link,cls:sum.cls,holding:sum.holding,passed:sum.passed,total:sum.total,avg:sum.avg,
+        latest:{title:last.passage_title,score:last.score,date:last.created_at}});}
     drawBulk();msg('Parent emails ready ✓');}
   catch(e){console.error(e);msg('Could not prepare the emails. Check the internet connection.');}
   finally{$('rp-email').disabled=false;}};
 function drawBulk(){
   const ready=bulkRows.filter(r=>r.link&&r.email).length,noEmail=bulkRows.filter(r=>r.link&&!r.email).length,noTests=bulkRows.filter(r=>!r.link).length;
+  const gm=!!GOOGLE_CLIENT_ID,firstReady=bulkRows.findIndex(r=>r.link);
   $('rp-bulk').innerHTML=`<div class="rp-head"><h2 style="margin:0;font-size:1.05rem">Parent emails</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-bulk-csv="1">Download list (CSV for mail merge)</button><button class="btn" type="button" data-bulk-close="1">Close</button></div></div>
-    <p class="muted">${ready} ready to send${noEmail?` · ${noEmail} without a parent email (add it in Classes)`:''}${noTests?` · ${noTests} with no tests yet`:''}. Click a button to open the email, already written, then press Send.</p>
-    <table><tr><th>Student</th><th>Parent email</th><th></th></tr>${bulkRows.map((r,i)=>`<tr><td><b>${esc(r.name)}</b></td><td>${r.email?esc(r.email):'<span class="muted">—</span>'}</td><td>${!r.link?'<span class="muted">no tests yet</span>':
-      `<button class="btn rp-small" type="button" data-bulk-mail="${i}">Email app</button> <button class="btn rp-small" type="button" data-bulk-gmail="${i}">Gmail</button> <button class="btn rp-small" type="button" data-bulk-copy="${i}">Copy link</button>`}</td></tr>`).join('')}</table>`;
-  $('rp-bulk').hidden=false;$('rp-bulk').scrollIntoView({behavior:'smooth'});}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${gm&&ready?`<button class="btn primary" type="button" data-bulk-sendall="1">Send all ${ready} from my Gmail</button>`:''}
+        ${firstReady>=0?`<button class="btn" type="button" data-bulk-preview="${firstReady}">Preview email</button>`:''}
+        <button class="btn" type="button" data-bulk-csv="1">Download list (CSV)</button><button class="btn" type="button" data-bulk-close="1">Close</button></div></div>
+    <p class="muted">${ready} ready to send${noEmail?` · ${noEmail} without a parent email (add it in Classes)`:''}${noTests?` · ${noTests} with no tests yet`:''}.
+      ${gm?'Send them all at once from your Gmail, or one by one.':'For each family: click <b>Copy email</b>, then <b>Gmail</b>, paste into the message (Ctrl+V) and press Send.'}</p>
+    <div id="rp-sendprog" class="muted" hidden></div>
+    <table><tr><th>Student</th><th>Parent email</th><th></th></tr>${bulkRows.map((r,i)=>`<tr><td><b>${esc(studentLabel(r))}</b></td><td>${r.email?esc(r.email):'<span class="muted">—</span>'}</td><td id="rp-row-${i}">${!r.link?'<span class="muted">no tests yet</span>':
+      (gm&&r.email?`<button class="btn rp-small primary" type="button" data-bulk-send="${i}">${r.sent?'Sent ✓':'Send'}</button> `:'')+
+      `<button class="btn rp-small" type="button" data-bulk-copyhtml="${i}">Copy email</button> <button class="btn rp-small" type="button" data-bulk-gmail="${i}">Gmail</button> <button class="btn rp-small" type="button" data-bulk-copy="${i}">Copy link</button>`}</td></tr>`).join('')}</table>`;
+  $('rp-bulk').hidden=false;$('rp-bulk').scrollIntoView({behavior:'smooth'});
+  if(gm)loadGis();}
+
+// ---- Gmail sending (only when GOOGLE_CLIENT_ID is set) ----
+let gToken=null,gExp=0;
+function loadGis(){if(window.google?.accounts||document.getElementById('gis-script'))return;const s=document.createElement('script');s.id='gis-script';s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.append(s);}
+function getToken(){return new Promise((res,rej)=>{
+  if(gToken&&Date.now()<gExp-60000)return res(gToken);
+  if(!window.google?.accounts?.oauth2)return rej(new Error('Google is still loading. Click again in a moment.'));
+  const SEND='https://www.googleapis.com/auth/gmail.send';
+  google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:SEND,
+    callback:t=>{if(t.error||!google.accounts.oauth2.hasGrantedAllScopes(t,SEND))return rej(new Error('Google did not give permission. Click again and tick every box.'));
+      gToken=t.access_token;gExp=Date.now()+t.expires_in*1000;res(gToken);},
+    error_callback:e=>rej(new Error(e?.type==='popup_closed'?'The Google window was closed.':'Allow pop-ups for this site and try again.'))}).requestAccessToken();});}
+const utf8b64=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x);};
+const wrap76=s=>s.replace(/.{1,76}/g,m=>m+'\r\n');
+function mimeMessage(r){const m=emailText(r),b='alt_'+Math.random().toString(36).slice(2);
+  return[`To: ${r.email}`,`Subject: =?UTF-8?B?${utf8b64(m.subject)}?=`,'MIME-Version: 1.0',`Content-Type: multipart/alternative; boundary="${b}"`,'',
+    `--${b}`,'Content-Type: text/plain; charset="UTF-8"','Content-Transfer-Encoding: base64','',wrap76(utf8b64(m.body)),
+    `--${b}`,'Content-Type: text/html; charset="UTF-8"','Content-Transfer-Encoding: base64','',wrap76(utf8b64(emailHtml(r))),`--${b}--`,''].join('\r\n');}
+async function gmailSend(r){const raw=btoa(mimeMessage(r)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  for(let attempt=0;attempt<4;attempt++){
+    const res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+gToken,'Content-Type':'application/json'},body:JSON.stringify({raw})});
+    if(res.ok)return true;if(res.status===401){gToken=null;throw new Error('The Google permission ran out. Click Send again to continue.');}
+    if(res.status===429||res.status>=500){await new Promise(x=>setTimeout(x,2000*2**attempt));continue;}return false;}
+  return false;}
+async function sendRows(list){
+  const prog=$('rp-sendprog');prog.hidden=false;let ok=0,fail=0;
+  for(let k=0;k<list.length;k++){const r=list[k];prog.textContent=`Sending ${k+1} of ${list.length}…`;
+    try{if(await gmailSend(r)){r.sent=true;ok++;}else fail++;}catch(e){prog.textContent=e.message;drawBulk();return;}}
+  drawBulk();msg(`Sent ${ok} email${ok===1?'':'s'} ✓${fail?` · ${fail} could not be sent (try again)`:''}`);}
+
 $('rp-bulk').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.bulkClose){$('rp-bulk').hidden=true;return;}
+  if(d.bulkSendall||d.bulkSend!=null){
+    let token;try{token=await getToken();}catch(err){msg(err.message);return;}
+    const list=d.bulkSendall?bulkRows.filter(r=>r.link&&r.email):[bulkRows[+d.bulkSend]];
+    const again=list.filter(r=>r.sent).length;
+    if(!confirm(`Send ${list.length} email${list.length>1?'s':''} from your Gmail now?${again?`\n\n${again} of them were already sent today and will get it again.`:''}`))return;
+    await sendRows(list);return;}
   if(d.bulkCsv){const lines=[['Student','Parent email','Subject','Message','Link'].map(csvCell).join(',')];
-    for(const r of bulkRows)if(r.link){const m=emailText(r.name,r.cls,r.link);lines.push([r.name,r.email,m.subject,m.body,r.link].map(csvCell).join(','));}
+    for(const r of bulkRows)if(r.link){const m=emailText(r);lines.push([r.name,r.email,m.subject,m.body,r.link].map(csvCell).join(','));}
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'}));
     a.download=`kriah-parent-emails-${($('rp-class').selectedOptions[0]?.text||'class').replace(/\W+/g,'-')}.csv`;a.click();return;}
-  const i=+(d.bulkMail??d.bulkGmail??d.bulkCopy),r=bulkRows[i];if(!r)return;const m=emailText(r.name,r.cls,r.link);
+  const i=+(d.bulkPreview??d.bulkCopyhtml??d.bulkGmail??d.bulkCopy),r=bulkRows[i];if(!r)return;
+  if(d.bulkPreview!=null){const w=window.open('','_blank');if(w){w.document.write(emailHtml(r));w.document.close();}return;}
   if(d.bulkCopy!=null){try{await navigator.clipboard.writeText(r.link);msg(`Link for ${r.name} copied ✓`);}catch{prompt('Copy this link:',r.link);}return;}
-  if(d.bulkMail!=null)location.href=`mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`;
-  else window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(r.email)}&su=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`,'_blank');
+  if(d.bulkCopyhtml!=null){const html=emailHtml(r),text=emailText(r).body;
+    try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]);
+      b.textContent='Copied ✓';msg(`Email for ${r.name} copied. Now click Gmail and paste it into the message.`);}
+    catch{msg('This browser could not copy the designed email. Use Chrome or Safari.');}return;}
+  const m=emailText(r);
+  window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(r.email)}&su=${encodeURIComponent(m.subject)}`,'_blank');
   b.textContent='Opened ✓';});
 
 // ---- Tailored practice worksheets ----
