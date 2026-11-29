@@ -288,10 +288,10 @@ async function practiceSections(sid,nikud,letters,per){
   const hold=!h?99:h.id==='sofi1'?13.5:h.id==='sofi2'?28:(+h.n||1);
   const allowed=[...new Set(Object.entries(pools).filter(([k])=>(POOL_LEVEL[k]??99)<=Math.max(hold,4)).flatMap(([,v])=>v))];
   const sections=[];
-  for(const n of nikud){const m=NK[n];const real=shuf(allowed.filter(w=>w.includes(m))).slice(0,Math.ceil(per/2));
+  for(const n of nikud){const m=NK[n];const real=shuf(allowed.filter(w=>w.includes(m))).slice(0,per);
     const out=[...real];let g=0;while(out.length<per&&g++<200){const w=practiceSyllable(m);if(!out.includes(w))out.push(w);}
     sections.push({title:`${n} ${NK_SHOW[n]}`,words:shuf(out)});}
-  for(const l of letters){const forms=[l,FIN[l]].filter(Boolean);const real=shuf(allowed.filter(w=>forms.some(f=>w.includes(f)))).slice(0,Math.ceil(per/2));
+  for(const l of letters){const forms=[l,FIN[l]].filter(Boolean);const real=shuf(allowed.filter(w=>forms.some(f=>w.includes(f)))).slice(0,per);
     const out=[...real];let g=0;while(out.length<per&&g++<200){const w=practiceSyllable(null,l);if(!out.includes(w))out.push(w);}
     sections.push({title:`Letter ${l}`,words:shuf(out)});}
   return sections;}

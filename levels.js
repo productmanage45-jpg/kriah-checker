@@ -143,7 +143,7 @@ function wordsFor(l,count){
   if(l.words)return fill(l.words,count||10);
   const want=count||l.count||12,pool=REAL&&!l.letters?REAL[realKey(l)]:null;
   if(pool&&pool.length){                                  // about half real words, half practice words
-    const realN=Math.min(Math.ceil(want/2),pool.length),real=shuffle(pool).slice(0,realN),rest=genWords(l,want-realN);
+    const realN=Math.min(want,pool.length),real=shuffle(pool).slice(0,realN),rest=genWords(l,want-realN);
     const all=shuffle([...real,...rest]);lastUnique=new Set(all).size;lastWant=want;return all;}
   return genWords(l,want);}
 function genWords(l,count){
