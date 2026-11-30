@@ -39,6 +39,10 @@ const css=document.createElement('style');css.textContent=`
 .rp-ws .verse{font-size:clamp(1.6rem,4.5vw,2.4rem);cursor:default}.rp-ws .verse .L{cursor:default}.rp-ws .verse .L:hover{background:none}
 .rp-ws{padding:10px 4px 16px}.rp-ws audio{margin:6px auto}.rp-ws .rec-row{margin-top:4px}
 .rp-small{padding:4px 10px;font-size:.85rem}
+.rp-sec{font-size:1.05rem;margin:22px 0 8px;padding-top:14px;border-top:2px solid var(--line)}
+.rp-skills td{padding:13px 8px;border-bottom:2px solid var(--line);vertical-align:middle}
+.rp-skills tr:nth-child(odd) td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.rp-skills td:first-child{font-size:1.05rem}
 .rp-wsbox{border:1px dashed var(--line);border-radius:14px;padding:4px 14px 14px;margin-top:12px}
 .rp-chips{display:flex;flex-wrap:wrap;gap:6px 16px}.rp-chips label{display:flex;align-items:center;gap:5px}.rp-chips input{width:18px;height:18px;min-height:0}
 @media print{header,#msg,nav,.no-print,section.card:not(#rp-card),#v-reports>.card:not(#rp-card){display:none!important}
@@ -116,12 +120,9 @@ function drawCard(sid){
     <p class="rp-big">${h?`Now working on: דרגא ${esc(h.n)}${h.p?' · '+esc(h.p):''} — ${esc(h.d)}`:'All dargas passed ✓'}</p>
     <div class="rp-bar" title="${passed} of ${LEVELS.length}"><i style="width:${Math.round(100*passed/LEVELS.length)}%"></i></div>
     <p class="muted" style="margin:0">${passed} of ${LEVELS.length} dargas passed</p>
-    <div class="rp-cards">
-      <div><b>${mine.length}</b>tests taken</div>
-      <div><b>${avg!=null?avg+'%':'—'}</b>average accuracy</div>
-      <div><b>${recent.length>1?(trend>0?'▲ ':trend<0?'▼ ':'')+Math.abs(trend)+' pts':'—'}</b>trend (last ${recent.length} tests)</div>
-      <div><b>${mine.length?fmtDate(mine[mine.length-1].created_at):'—'}</b>last test</div></div>
-    <h3 style="font-size:1rem;margin:14px 0 4px">What to practice</h3>
+    <h3 class="rp-sec">Tests <span class="muted" style="font-weight:400;font-size:.85rem">(newest first)</span></h3>
+    <div class="scroll"><table><tr><th>Date</th><th>Read</th><th>Score</th><th>Mistakes</th><th class="no-print"></th></tr>${rows||'<tr><td colspan="5">No tests yet.</td></tr>'}</table></div>
+    <h3 class="rp-sec">What to practice</h3>
     <p style="margin:0">${nkTop.length?'Nikud mistakes: '+nkTop.map(([n,k])=>`<b>${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${ltTop.length?'Letter mistakes: '+ltTop.map(([n,k])=>`<b class="rp-he">${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${miss?`Skipped letters: ${miss}.`:''}${!nkTop.length&&!ltTop.length&&!miss?'No mistakes recorded yet.':''}</p>
     <div class="no-print rp-wsbox">
       <h3 style="font-size:1rem;margin:14px 0 6px">Practice worksheet</h3>
@@ -132,13 +133,18 @@ function drawCard(sid){
         <button class="btn primary" type="button" data-ws-make="1">Create worksheet</button>
         <button class="btn" type="button" data-ws-test="1">Test with these words</button></div>
     </div>
-    <h3 style="font-size:1rem;margin:16px 0 4px">Skills</h3>
-    <div class="scroll"><table><tr><th>Darga</th><th>Skill</th><th>Status</th><th>Score</th><th>Tested</th></tr>${skills}</table></div>
-    <h3 style="font-size:1rem;margin:16px 0 4px">Recent tests</h3>
-    <div class="scroll"><table><tr><th>Date</th><th>Read</th><th>Score</th><th>Mistakes</th><th class="no-print"></th></tr>${rows||'<tr><td colspan="5">No tests yet.</td></tr>'}</table></div>`;
+    <h3 class="rp-sec">Overview</h3>
+    <div class="rp-cards">
+      <div><b>${mine.length}</b>tests taken</div>
+      <div><b>${avg!=null?avg+'%':'—'}</b>average accuracy</div>
+      <div><b>${recent.length>1?(trend>0?'▲ ':trend<0?'▼ ':'')+Math.abs(trend)+' pts':'—'}</b>trend (last ${recent.length} tests)</div>
+      <div><b>${mine.length?fmtDate(mine[mine.length-1].created_at):'—'}</b>last test</div></div>
+    <h3 class="rp-sec">All dargas</h3>
+    <div class="scroll"><table class="rp-skills"><tr><th>Darga</th><th>Skill</th><th>Status</th><th>Score</th><th>Tested</th></tr>${skills}</table></div>`;
   card={name:s?.name||'',cls:c?.name||'',holding:h?`דרגא ${h.n}${h.p?' · '+h.p:''} — ${h.d}`:'All dargas passed',passed,total:LEVELS.length,avg,
     skills:LEVELS.map(l=>{const t=by.get(l.id);return{n:l.n,d:l.d,ex:l.ex,st:statusOf(t?.score)[0],sc:t?.score??null};}),tests:mine};
   $('rp-card').hidden=false;$('rp-card').scrollIntoView({behavior:'smooth'});
+  document.querySelector('#rp-card [data-ws]')?.click();          // show the newest test's worksheet right away
 }
 
 function summarize(sid){const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id);
@@ -290,10 +296,10 @@ async function practiceSections(sid,nikud,letters,per){
   const sections=[];
   for(const n of nikud){const m=NK[n];const real=shuf(allowed.filter(w=>w.includes(m))).slice(0,per);
     const out=[...real];let g=0;while(out.length<per&&g++<200){const w=practiceSyllable(m);if(!out.includes(w))out.push(w);}
-    sections.push({title:`${n} ${NK_SHOW[n]}`,words:shuf(out)});}
+    sections.push({title:`${n} ${NK_SHOW[n]}`,words:shuf(out).map(w=>window.cleanDagesh?cleanDagesh(w,''):w)});}
   for(const l of letters){const forms=[l,FIN[l]].filter(Boolean);const real=shuf(allowed.filter(w=>forms.some(f=>w.includes(f)))).slice(0,per);
     const out=[...real];let g=0;while(out.length<per&&g++<200){const w=practiceSyllable(null,l);if(!out.includes(w))out.push(w);}
-    sections.push({title:`Letter ${l}`,words:shuf(out)});}
+    sections.push({title:`Letter ${l}`,words:shuf(out).map(w=>window.cleanDagesh?cleanDagesh(w,''):w)});}
   return sections;}
 function wsChoice(){const nikud=[...$('rp-card').querySelectorAll('[data-wsn]:checked')].map(i=>i.value);
   const letters=[...new Set(($('ws-letters').value||'').replace(/[^\u05D0-\u05EA]/g,' ').split(/\s+/).filter(Boolean).map(x=>x[0]))];

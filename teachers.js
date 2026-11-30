@@ -4,8 +4,9 @@ window.IS_ADMIN=true;
 // Called after sign-in. The database enforces access; this only hides admin tools from teachers.
 window.applyRole=async function(){
   const r=await sb.rpc('is_admin');
-  window.IS_ADMIN=r.error?true:!!r.data;           // before the database update runs, behave as before
+  window.IS_ADMIN=!r.error&&!!r.data;               // if the check fails, show the teacher view (safer)
   const admin=window.IS_ADMIN;
+  const{data:u}=await sb.auth.getUser();const who=$('who');if(who)who.textContent=`${u.user?.email||''}${admin?' · admin':''}`;
   for(const sel of['[data-view=classes]','[data-view=teachers]'])document.querySelectorAll(sel).forEach(b=>b.hidden=!admin);
   for(const id of['r-ai','r-ai-note','r-stats-box','r-resetai'])if($(id))$(id).style.display=admin?'':'none';
   const showAi=$('r-showai')?.closest('label');if(showAi)showAi.style.display=admin?'':'none';

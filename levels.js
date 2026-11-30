@@ -169,7 +169,17 @@ window.addLevelOptions=function(select){
   const g=document.createElement('optgroup');g.label='Levels (דרגא)';
   for(const l of LEVELS)g.append(new Option(`דרגא ${l.n}${l.p?' · '+l.p:''} · ${l.ex}`,'lvl-'+l.id));
   select.prepend(g);select.value='lvl-'+LEVELS[0].id;};
-window.makeLevelWords=(v,count)=>{const l=find(v);return l?wordsFor(l,count).join(' '):'';};
+// Kids find a dagesh in the middle of a word confusing. Keep it only where it changes the sound
+// (ב כ פ ת), where the darga's rule is about it (19: וּ with a dot, 25: sheva under a dot, 27: הּ), and for shuruk.
+const KEEP_DAGESH='בכךפףת';
+function cleanDagesh(w,n){if(n==='25')return w;const cl=[];
+  for(const ch of w){if(ch>='\u05D0'&&ch<='\u05EA')cl.push([ch,'']);else if(cl.length)cl[cl.length-1][1]+=ch;else cl.push(['',ch]);}
+  return cl.map(([c,m],i)=>{if(i===0||!m.includes('\u05BC')||KEEP_DAGESH.includes(c))return c+m;
+    if(c==='ו'&&(!/[\u05B0-\u05BB\u05C7]/.test(m)||n==='19'))return c+m;   // shuruk, or the וּ rule
+    if(c==='ה'&&i===cl.length-1)return c+m;                                // mapik
+    return c+m.replace('\u05BC','');}).join('');}
+window.cleanDagesh=cleanDagesh;
+window.makeLevelWords=(v,count)=>{const l=find(v);return l?wordsFor(l,count).map(w=>cleanDagesh(w,l.n)).join(' '):'';};
 window.levelUniqueCount=()=>lastUnique<lastWant?lastUnique:0;
 window.levelInfo=v=>{const l=find(v);return l?`${l.d}${l.ex!=='—'?' (e.g. '+l.ex+')':''}`:'';};
 window.levelTitle=v=>{const l=find(v);return l?`דרגא ${l.n}${l.p?' · '+l.p:''}`:'';};

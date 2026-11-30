@@ -100,6 +100,7 @@ body.focus-lock{overflow:hidden}
     <button class="btn on" data-view="test" type="button">Test</button>
     <button class="btn" data-view="review" type="button">Review</button>
     <button class="btn" data-view="classes" type="button">Classes</button>
+    <span class="muted" id="who" style="align-self:center;font-size:.85rem"></span>
     <button class="btn" id="signout" type="button">Sign out</button>
   </nav>
 </header>
@@ -293,7 +294,7 @@ function fillStudents(classSel,studentSel,all){const cid=$(classSel).value,el=$(
   el.innerHTML=(all?'<option value="">All students</option><option value="training">★ Training recordings</option>':'<option value="training">★ Training only (no student)</option>')+list.map(s=>`<option value="${s.id}">${esc(studentLabel(s))}</option>`).join('');
   if(!all&&!keep&&list.length)el.value=list[0].id;
   if(keep&&list.some(s=>s.id===keep))el.value=keep;}
-$('t-class').onchange=()=>fillStudents('t-class','t-student',false);
+$('t-class').onchange=()=>{fillStudents('t-class','t-student',false);refreshLock();};
 $('r-class').onchange=()=>fillStudents('r-class','r-student',true);
 
 // ===== Testing =====
@@ -347,9 +348,25 @@ async function setupReading(){
   $('t-darga-box').hidden=!isDarga();$('t-passage-box').hidden=isDarga();$('t-new').hidden=!isDarga();
   $('t-verse').classList.toggle('list',isDarga());
   if(isDarga()){$('t-custom-box').hidden=true;newLevelWords();}else await loadSource();
-  tMarks.clear();drawTest();
+  tMarks.clear();drawTest();refreshLock();
 }
 $('t-type').onchange=setupReading;
+// ---- Darga lock: a student can only be tested up to the first darga he hasn't passed (admins are not limited) ----
+const PASS_SCORE=85;
+function scoreOf(t){let total=0;for(const w of splitWords(t.passage_text||''))total+=segments(w).length;if(!total)return 0;
+  return Math.round(100*(1-new Set((t.teacher_marks||[]).map(m=>m.w+':'+m.c)).size/total));}
+let lockSeq=0;
+async function refreshLock(){const sel=$('t-level'),sid=$('t-student').value,my=++lockSeq;
+  for(const o of sel.options){o.disabled=false;o.textContent=o.textContent.replace(/^🔒 /,'');}
+  if(window.IS_ADMIN||!sid||sid==='training')return;
+  const r=await sb.from('tests').select('passage_title,passage_text,teacher_marks,created_at').eq('student_id',sid).order('created_at');
+  if(r.error||my!==lockSeq)return;
+  const latest={};for(const t of r.data)latest[t.passage_title]=t;
+  const L=window.KRIAH_LEVELS||[];let hold=L.length-1;
+  for(let i=0;i<L.length;i++){const t=latest[levelTitle('lvl-'+L[i].id)];if(!t||scoreOf(t)<PASS_SCORE){hold=i;break;}}
+  [...sel.options].forEach((o,i)=>{if(i>hold){o.disabled=true;o.textContent='🔒 '+o.textContent;}});
+  if(sel.selectedIndex>hold){sel.selectedIndex=hold;if(isDarga()){newLevelWords();tMarks.clear();drawTest();}}
+  if(isDarga()&&sel.selectedIndex===hold)$('t-level-info').textContent=levelInfo(sel.value)+' · Later dargas unlock when this one is passed.';}
 $('t-level').onchange=()=>{newLevelWords();tMarks.clear();drawTest();};
 $('t-count').onchange=()=>{newLevelWords();tMarks.clear();drawTest();};
 $('t-source').onchange=async()=>{await loadSource();tMarks.clear();drawTest();};
@@ -376,7 +393,7 @@ function setFocus(on){$('t-card').classList.toggle('focus',on);document.body.cla
 $('t-full').onclick=()=>setFocus(true);
 $('t-exit').onclick=()=>setFocus(false);
 for(const ev of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(ev,()=>{if(!(document.fullscreenElement||document.webkitFullscreenElement)&&$('t-card').classList.contains('focus'))setFocus(false);});
-$('t-student').onchange=updateSave;
+$('t-student').onchange=()=>{updateSave();refreshLock();};
 $('t-clear').onclick=()=>{tMarks.clear();drawTest();};
 $('rec').onclick=async()=>{
   if(recorder&&recorder.state==='recording'){recorder.stop();return;}
@@ -403,7 +420,7 @@ $('t-save').onclick=async()=>{
   finally{saving=false;updateSave();}
 };
 function nextStudent(){tMarks.clear();blob=null;$('t-play').hidden=true;$('timer').textContent='';$('rec').textContent='Record';
-  const el=$('t-student');if(el.value!=='training'&&el.selectedIndex<el.options.length-1)el.selectedIndex++;if(isDarga())newLevelWords();drawTest();}
+  const el=$('t-student');if(el.value!=='training'&&el.selectedIndex<el.options.length-1)el.selectedIndex++;if(isDarga())newLevelWords();drawTest();refreshLock();}
 $('t-next').onclick=()=>{nextStudent();msg('');};
 
 // ===== Classes =====
