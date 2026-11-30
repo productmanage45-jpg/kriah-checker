@@ -45,8 +45,11 @@ function wordUnits(word,trad,elokim){
     const nxt=last?null:cl[i+1];
     if((c==='ו'&&i>0)||(c==='ו'&&!vow&&dag)){
       if(!vow&&dag){add(V.SHURUK,i,'vowel','shuruk');prev='SHURUK';continue;}
-      if(vow===HOLAM){add(V[HOLAM],i,'vowel','cholam');prev=HOLAM;continue;}}
-    if(c==='י'&&!vow&&!dag&&i>0){
+      if(vow===HOLAM){
+        if(prev&&prev!=='MATER')add(['v'],i,'consonant','ו',true);
+        add(V[HOLAM],i,'vowel','cholam');prev=HOLAM;continue;}}
+    const nextVavVowel=nxt&&nxt[0]==='ו'&&((nxt[1].has(HOLAM)&&![...nxt[1]].some(x=>VOWELS.has(x)&&x!==HOLAM))||(nxt[1].has(DAGESH)&&![...nxt[1]].some(x=>VOWELS.has(x))));
+    if(c==='י'&&!vow&&!dag&&i>0&&!nextVavVowel){
       if([PATACH,KAMATZ,HPATACH].includes(prev)&&!(nxt&&nxt[0]==='ו'&&nxt[1].size===0))add(['y'],i-1,'vowel',VNAME[prev],true);
       prev='MATER';continue;}
     if(c==='ה'&&last&&!vow&&!dag)continue;
