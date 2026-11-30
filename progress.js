@@ -35,7 +35,7 @@ const origRole=window.applyRole;
 window.applyRole=async function(){await origRole?.();btn.hidden=!window.IS_ADMIN;if(!window.IS_ADMIN)sec.hidden=true;};
 
 // ---- Benchmark: a fixed ~30% of recordings, chosen from the test's id so it never changes ----
-function isBenchmark(id){let h=2166136261;for(const ch of String(id)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0)%10<3;}
+function isBenchmark(id){let h=42;for(const ch of String(id)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0)%10<3;}
 window.isBenchmark=isBenchmark;
 
 async function allTests(){const out=[];for(let from=0;;from+=1000){
