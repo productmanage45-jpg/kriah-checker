@@ -517,20 +517,24 @@ async function inference(session,samples){const stride=320,block=16000*8,overlap
     width=out.dims[out.dims.length-1];const first=Math.round((start-from)/stride),last=Math.min(out.data.length/width,Math.ceil((end-from)/stride));
     const f=out.data.subarray(first*width,last*width);chunks.push(f);size+=f.length;if(end===samples.length)break;}
   const data=new Float32Array(size);let o=0;for(const c of chunks){data.set(c,o);o+=c.length;}return{data,dims:[size/width,width]};}
+// Runs the AI on one saved test and stores its marks (also used by the AI Progress tab).
+async function aiCheckTest(session,t){
+  const dl=await sb.storage.from('recordings').download(t.audio_path);if(dl.error)return false;
+  const out=await inference(session,await toSamples(dl.data));
+  const lesson=buildLesson(t.passage_text,t.pronunciation||'chabad',true);
+  const r=review(out,vocabInfo,lesson,'normal',{});
+  let marks=[],unclear=0,heard='';
+  if(r){for(const g of groupUnits(r.units)){if(g.status==='flag')marks.push({w:g.w,c:g.c,type:g.kind==='vowel'?'nikud':'letter'});
+      else if(g.status==='skip')marks.push({w:g.w,c:g.c,type:'missing'});else if(g.status==='unclear')unclear++;}heard=show(r.heard);}
+  const seen=new Set();marks=marks.filter(m=>{const k=`${m.w}:${m.c}:${m.type}`;if(seen.has(k))return false;seen.add(k);return true;});
+  const upd={ai_marks:marks,ai_unclear:unclear,ai_heard:heard,ai_version:AI_VERSION,ai_checked_at:new Date().toISOString()};
+  const res=await sb.from('tests').update(upd).eq('id',t.id);if(!res.error)Object.assign(t,upd);return !res.error;}
 $('r-ai').onclick=async()=>{
   const todo=tests.filter(t=>!t.ai_marks);if(!todo.length){msg('All tests shown are already AI-checked. Click Show tests to refresh.');return;}
   $('r-ai').disabled=true;
   try{const session=await loadModel();let n=0;
     for(const t of todo){n++;msg(`AI checking ${n} of ${todo.length}…`);
-      const dl=await sb.storage.from('recordings').download(t.audio_path);if(dl.error)continue;
-      const out=await inference(session,await toSamples(dl.data));
-      const lesson=buildLesson(t.passage_text,t.pronunciation||'chabad',true);
-      const r=review(out,vocabInfo,lesson,'normal',{});
-      let marks=[],unclear=0,heard='';
-      if(r){for(const g of groupUnits(r.units)){if(g.status==='flag')marks.push({w:g.w,c:g.c,type:g.kind==='vowel'?'nikud':'letter'});
-          else if(g.status==='skip')marks.push({w:g.w,c:g.c,type:'missing'});else if(g.status==='unclear')unclear++;}heard=show(r.heard);}
-      const seen=new Set();marks=marks.filter(m=>{const k=`${m.w}:${m.c}:${m.type}`;if(seen.has(k))return false;seen.add(k);return true;});
-      await sb.from('tests').update({ai_marks:marks,ai_unclear:unclear,ai_heard:heard,ai_version:AI_VERSION,ai_checked_at:new Date().toISOString()}).eq('id',t.id);}
+      await aiCheckTest(session,t);}
     msg(`AI checked ${todo.length} test${todo.length>1?'s':''} ✓`);loadTests();
   }catch(e){console.error(e);msg('The AI check stopped. Check the internet connection and try again.');}
   finally{$('r-ai').disabled=false;$('r-prog').hidden=true;}
@@ -540,5 +544,7 @@ start();
 </script>
 <script src="reports.js"></script>
 <script src="teachers.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="progress.js"></script>
 </body>
 </html>
