@@ -28,8 +28,15 @@ const css=document.createElement('style');css.textContent=`
 .rp-m{background:var(--good-bg);color:var(--good)}.rp-p{background:#e3f1e6;color:#3f7a4f}.rp-n{background:var(--yel-bg);color:var(--yel)}
 .rp-x{background:var(--miss-bg);color:var(--miss)}.rp-t{background:transparent;color:var(--soft);border:1px dashed var(--line)}
 @media (prefers-color-scheme:dark){.rp-p{background:#22392a;color:#9fd8b0}}
-.rp-grid td,.rp-grid th{text-align:center;padding:5px 4px;font-size:.82rem}.rp-grid td:first-child,.rp-grid th:first-child{text-align:left;white-space:nowrap;position:sticky;left:0;background:var(--card)}
-.rp-cell{display:block;border-radius:6px;padding:3px 0;font-weight:600;min-width:38px}
+.rp-grid{table-layout:fixed;border-collapse:collapse;width:max-content}
+.rp-grid td,.rp-grid th{text-align:center;padding:0 2px;height:38px;font-size:.82rem;width:44px;border-bottom:1px solid var(--line)}
+.rp-grid th{height:44px;vertical-align:bottom;padding-bottom:6px}
+.rp-grid td:first-child,.rp-grid th:first-child{text-align:left;white-space:nowrap;width:210px;padding-left:8px;position:sticky;left:0;background:var(--card);z-index:1}
+.rp-grid td:nth-child(2),.rp-grid th:nth-child(2){width:64px;font-weight:600}
+.rp-grid td:last-child,.rp-grid th:last-child{width:100px;white-space:nowrap}
+.rp-grid tr.click:hover td{background:color-mix(in srgb,var(--accent) 7%,var(--card))}
+.rp-grid .sofi{font-size:.72rem}
+.rp-cell{display:block;border-radius:6px;height:26px;line-height:26px;font-weight:600;margin:0 2px}
 .rp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .rp-big{font-size:1.25rem;font-weight:600;margin:4px 0}
 .rp-bar{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0}.rp-bar i{display:block;height:100%;background:var(--good)}
@@ -83,10 +90,10 @@ function holding(byLevel){for(const l of LEVELS){const t=byLevel.get(l.id);if(!t
 
 function drawOverview(){
   const kids=students.filter(s=>s.class_id===cls);
-  const head=`<tr><th>Student</th><th>Holding at</th>${LEVELS.map(l=>`<th title="${esc(l.d)}">${esc(l.n==='סופי'?'ס':l.n)}</th>`).join('')}<th>Last test</th></tr>`;
+  const head=`<tr><th>Student</th><th>Now on</th>${LEVELS.map(l=>`<th title="${esc(l.d)}"${l.n==='סופי'?' class="sofi" dir="rtl"':''}>${esc(l.n)}</th>`).join('')}<th>Last test</th></tr>`;
   const rows=kids.map(s=>{const mine=tests.filter(t=>t.student_id===s.id),by=latestByLevel(mine),h=holding(by);
     const last=mine[mine.length-1];
-    return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${h?'דרגא '+esc(h.n):'✓ all'}</td>`+
+    return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${h?`<span dir="rtl">${esc(h.n)}</span>`:'✓ all'}</td>`+
       LEVELS.map(l=>{const t=by.get(l.id);if(!t)return '<td></td>';const[,c]=statusOf(t.score);
         return `<td><span class="rp-cell rp-${c}" title="${fmtDate(t.created_at)}">${t.score}</span></td>`;}).join('')+
       `<td>${last?fmtDate(last.created_at):'—'}</td></tr>`;}).join('');
@@ -111,7 +118,7 @@ function drawCard(sid){
   const rows=mine.slice(-12).reverse().map(t=>{const d=mistakeDetails(t),[label,cl]=statusOf(t.score);
     return `<tr><td>${fmtDate(t.created_at)}${t.duration?`<br><span class="muted">⏱ ${readTime(t)}</span>`:''}</td><td class="${t.level?'':'rp-he'}">${esc(t.passage_title)}</td><td><span class="rp-chip rp-${cl}">${t.score!=null?t.score+'%':'—'}</span></td>
       <td>${d.nikud.length} nikud · ${d.letter.length} letter · ${d.missing} missing</td>
-      <td class="no-print"><button class="btn rp-small" type="button" data-ws="${t.id}">Worksheet</button></td></tr>
+      <td class="no-print" style="white-space:nowrap"><button class="btn rp-small" type="button" data-ws="${t.id}">Worksheet</button> <button class="btn rp-small no" type="button" data-del="${t.id}">Delete</button></td></tr>
       <tr id="ws-${t.id}" hidden><td colspan="5" class="rp-ws"></td></tr>`;}).join('');
   $('rp-card').innerHTML=`
     <div class="rp-head"><div><h2 style="margin:0">${esc(s?.name||'')}</h2><p class="muted" style="margin:2px 0">${esc(c?.name||'')} · Kriah report · ${fmtDate(Date.now())}</p></div>
@@ -341,7 +348,12 @@ async function share(obj){
 const MONTH=60*60*24*30;
 $('rp-card').addEventListener('click',async e=>{
   const ws=e.target.closest('[data-ws]'),sh=e.target.closest('[data-share-test]'),rp=e.target.closest('[data-share-report]');
-  const mk=e.target.closest('[data-ws-make]'),wt=e.target.closest('[data-ws-test]');
+  const mk=e.target.closest('[data-ws-make]'),wt=e.target.closest('[data-ws-test]'),del=e.target.closest('[data-del]');
+  if(del){const t=tests.find(x=>x.id===del.dataset.del);if(!t)return;
+    if(!confirm(`Delete this test (${t.passage_title}, ${fmtDate(t.created_at)}) and its recording? This cannot be undone.`))return;
+    if(t.audio_path)await sb.storage.from('recordings').remove([t.audio_path]);
+    const r=await sb.from('tests').delete().eq('id',t.id);if(r.error){msg('Could not delete the test.');return;}
+    msg('Test deleted ✓');await load();drawCard(student);return;}
   if(mk||wt){const c=wsChoice();if(!c.nikud.length&&!c.letters.length){msg('Choose at least one nekudah or letter.');return;}
     msg('Making the worksheet…');const sections=await practiceSections(student,c.nikud,c.letters,c.per);msg('');
     const st=students.find(x=>x.id===student);

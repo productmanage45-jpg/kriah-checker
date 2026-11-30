@@ -455,9 +455,9 @@ async function loadTests(){
   else{if($('r-class').value)q=q.eq('class_id',$('r-class').value);if($('r-student').value)q=q.eq('student_id',$('r-student').value);}
   const r=await q;if(r.error){msg('Could not load tests.');return;}tests=r.data;
   const name=id=>id?(students.some(s=>s.id===id)?studentLabel(students.find(s=>s.id===id)):'(removed)'):'★ Training';
-  $('r-table').innerHTML='<tr><th>Date</th><th>Student</th><th>Passage</th><th>Teacher marks</th><th>AI agreement</th><th>Time</th></tr>'+tests.map(t=>{
+  $('r-table').innerHTML='<tr><th>Date</th><th>Student</th><th>Passage</th><th>Teacher marks</th><th>AI agreement</th><th>Time</th><th></th></tr>'+tests.map(t=>{
     const c=t.ai_marks?compare(listToMarks(t.teacher_marks),listToMarks(t.ai_marks)):null;
-    return `<tr class="click" data-id="${t.id}"><td>${new Date(t.created_at).toLocaleString()}</td><td>${esc(name(t.student_id))}</td><td>${esc(t.passage_title)}</td><td>${(t.teacher_marks||[]).length}</td><td>${c?`${c.agree} agree · ${c.missed} missed · ${c.extra} false`:'not checked'}</td><td>${fmtTime(t.duration)}</td></tr>`;}).join('');
+    return `<tr class="click" data-id="${t.id}"><td>${new Date(t.created_at).toLocaleString()}</td><td>${esc(name(t.student_id))}</td><td>${esc(t.passage_title)}</td><td>${(t.teacher_marks||[]).length}</td><td>${c?`${c.agree} agree · ${c.missed} missed · ${c.extra} false`:'not checked'}</td><td>${fmtTime(t.duration)}</td><td><button class="btn no" style="padding:3px 10px;font-size:.85rem" data-rdel="${t.id}" type="button">Delete</button></td></tr>`;}).join('');
   drawStats();
 }
 $('r-load').onclick=loadTests;
@@ -469,7 +469,11 @@ function drawStats(){const done=tests.filter(t=>t.ai_marks);$('r-stats-box').hid
   const names={nikud:'Nikud',letter:'Letter',missing:'Missing'};
   $('r-stats').innerHTML=`<div class="stat"><b>${done.length}</b>tests compared</div>`+Object.entries(by).map(([k,v])=>
     `<div class="stat"><b>${v.a}/${v.a+v.m}</b>${names[k]} mistakes the AI caught<br><span class="muted">${v.e} false alarms</span></div>`).join('');}
-$('r-table').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;current=tests.find(t=>t.id===tr.dataset.id);
+$('r-table').onclick=async e=>{const db=e.target.closest('[data-rdel]');
+  if(db){const t=tests.find(x=>x.id===db.dataset.rdel);if(!t||!confirm(`Delete this test (${t.passage_title}, ${new Date(t.created_at).toLocaleDateString()}) and its recording? This cannot be undone.`))return;
+    if(t.audio_path)await sb.storage.from('recordings').remove([t.audio_path]);const r=await sb.from('tests').delete().eq('id',t.id);
+    msg(r.error?'Could not delete the test.':'Test deleted ✓');if(current?.id===t.id)$('r-detail').hidden=true;loadTests();return;}
+  const tr=e.target.closest('tr[data-id]');if(!tr)return;current=tests.find(t=>t.id===tr.dataset.id);
   rMarks=listToMarks(current.teacher_marks);$('r-detail').hidden=false;
   $('r-title').textContent=`${current.student_id?(students.find(s=>s.id===current.student_id)?.name||''):'★ Training'} · ${current.passage_title} · ${new Date(current.created_at).toLocaleDateString()} · ⏱ ${fmtTime(current.duration)}`;
   const u=await sb.storage.from('recordings').createSignedUrl(current.audio_path,3600);$('r-play').src=u.data?.signedUrl||'';
