@@ -1,0 +1,32 @@
+# Kriah Checker — project notes
+
+## What this is
+A static web app (GitHub Pages, no build step) for Kriah testing in Oholei Torah's pre-1א grade.
+Data lives in Supabase (`tests`, `students`, `classes`, `recordings`, `class_access`, `admins`, `shares`).
+- `school.html` — main app: teacher sign-in, roster, record a boy reading, AI checks it (onnxruntime-web model).
+- `core.js` — expected sounds per word (Chabad / Sefardi pronunciation). `levels.js` — the 28 dargas and test-word generator.
+- `reports.js` — class overview, report cards, parent emails (Gmail), share links, practice worksheets.
+- `teachers.js` — admin vs teacher access. `progress.js` — AI accuracy tracking. `sounds.js` — sound trainer.
+- `emails.js` — admin **Emails** tab ported from the old sheet: settings, per-darga green/yellow/red/not-tested messages, parent + melamed emails, preview/send, log. Tables in `sql/email-system.sql`; setup in `docs/parent-emails-setup.md`.
+- `sql/` — SQL to run by hand in the Supabase SQL editor (the app can't change the schema itself).
+- `share.html` — public parent report page. `practice.html` — standalone checker/trainer.
+- After changing a shared script, bump its `?v=` cache-buster where it is loaded.
+
+## The goal right now
+Move features from the **old system** (a Google Sheet + Apps Script, "5787 תכנית פרי-1א") into this app, one feature at a time, as the user picks them.
+
+The old system is documented locally in `legacy/` (git-ignored, **never commit it**: it holds live class-link tokens and the repo is public):
+- `legacy/HANDOFF.md` — full developer handoff: tabs, features, rules, known problems, and the complete source.
+- `legacy/apps-script/` — the bound Apps Script project (`Code.gs`, `SendDialog.html`, `AddDarga.html`).
+- `legacy/seed/email-seed.sql` — the old email settings + messages converted for the new tables (has staff emails).
+- `legacy/test-emails.html` — local test page for `emails.js` with a fake database (serve the repo root over http and open it).
+
+Read the relevant handoff section before porting a feature. Rules to port exactly: progress/failing (§6.5), NA (§9.5), class skips (§9.10), per-darga color thresholds, email content (§6.2).
+
+## Standing rules (from the user)
+- **Always ask before sending real emails to parents.**
+- **Don't change real marks while building or testing.**
+- Hebrew-name tables run right-to-left (names on the right).
+- Use **כיתה**, never שכבה.
+- Don't make teachers fight Google multi-account sign-in. Old `?k=<token>` class links should keep working or redirect.
+- Commit/push only when the user asks.

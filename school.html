@@ -218,6 +218,8 @@ body.focus-lock{overflow:hidden}
 // ===== School settings: fill these in from Supabase > Project Settings > API =====
 const SUPABASE_URL='https://jdbetusvkpewmockmbds.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_iVQxmXnpLDBEYmanNDtlqQ_2C4y2uQf';
+// Google OAuth Client ID for sending parent emails from Gmail (not a secret). Empty = copy/paste into Gmail instead.
+window.KRIAH_GOOGLE_CLIENT_ID='';
 
 const AI_VERSION='checker-v4';
 const $=id=>document.getElementById(id);
@@ -548,5 +550,6 @@ start();
 <script src="teachers.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="progress.js?v=2"></script>
+<script src="emails.js?v=1"></script>
 </body>
 </html>
