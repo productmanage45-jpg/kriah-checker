@@ -160,7 +160,7 @@ function summarize(sid){const s=students.find(x=>x.id===sid),c=classes.find(x=>x
   return{s,name:s?.name||'',cls:c?.name||'',holding:h?`דרגא ${h.n}${h.p?' · '+h.p:''} — ${h.d}`:'All dargas passed',passed,total:LEVELS.length,
     avg:scored.length?Math.round(scored.reduce((a,t)=>a+t.score,0)/scored.length):null,
     skills:LEVELS.map(l=>{const t=by.get(l.id);return{n:l.n,d:l.d,ex:l.ex,st:statusOf(t?.score)[0],sc:t?.score??null};}),tests:mine};}
-async function reportPayload(sum){const list=[];for(const t of sum.tests.slice(-10).reverse())list.push(testPayload(t,await signed(t.audio_path,MONTH)));
+async function reportPayload(sum){const list=[];for(const t of sum.tests.slice(-10).reverse())list.push(testPayload(t,null));          // parents see the marked reading, not the recording
   return{v:1,name:sum.name,cls:sum.cls,made:Date.now(),holding:sum.holding,passed:sum.passed,total:sum.total,avg:sum.avg,skills:sum.skills,tests:list};}
 // ---- Parent emails: designed HTML email, sent from the teacher's Gmail or pasted into Gmail ----
 // The school's Google OAuth Client ID (not a secret). Empty = the "Send from my Gmail" buttons stay hidden.
@@ -168,7 +168,7 @@ const GOOGLE_CLIENT_ID='';
 function emailText(r){
   const first=splitName(r.name).first||r.name;
   return{subject:`Kriah report: ${r.name}`,
-    body:`Dear Parents of ${r.name} sheyichye,\n\nHere is ${first}'s kriah report from ${r.cls}. You can see each reading test with the mistakes marked, and listen to the recordings:\n\n${r.link}\n\nThe recordings in this link are available for 30 days.\n\nThank you,\nOholei Torah`};}
+    body:`Dear Parents of ${r.name} sheyichye,\n\nHere is ${first}'s kriah report from ${r.cls}. You can see each reading test with the mistakes marked:\n\n${r.link}\n\nThank you,\nOholei Torah`};}
 const scoreColors=s=>s==null?['#5b6b62','#eef2ef']:s>=95?['#2f7d52','#dcefe3']:s>=85?['#3f7a4f','#e3f1e6']:s>=70?['#7a5600','#ffe58f']:['#b8441a','#fbe1d3'];
 function emailHtml(r){
   const e=esc,first=splitName(r.name).first||r.name,pct=r.total?Math.round(100*r.passed/r.total):0,[fg,bg]=scoreColors(r.latest?.score);
@@ -185,7 +185,7 @@ function emailHtml(r){
       <td style="width:46px;height:46px;background:#ffffff;border-radius:11px;text-align:center;vertical-align:middle;font:bold 30px Georgia,'Times New Roman',serif;color:#24577a">א</td>
       <td style="padding-left:14px;color:#ffffff"><div style="font-size:19px;font-weight:bold">Kriah Report</div><div style="font-size:13px;color:#d6e4ee">Oholei Torah · ${e(r.cls||'')}</div></td></tr></table></td></tr>
   <tr><td style="padding:22px 24px 8px;font-size:15px;line-height:1.6;color:#1f2a24">
-    Dear Parents of <b>${e(r.name)}</b> sheyichye,<br><br>Here is ${e(first)}'s kriah report. You can see each reading test with the mistakes marked, and listen to ${e(first)} reading.</td></tr>
+    Dear Parents of <b>${e(r.name)}</b> sheyichye,<br><br>Here is ${e(first)}'s kriah report. You can see each reading test with the mistakes marked.</td></tr>
   <tr><td style="padding:10px 24px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7faf8;border:1px solid #e3e9e4;border-radius:12px">
       <tr><td style="padding:16px 18px 6px"><div style="font-size:13px;color:#5b6b62">Now working on</div>
@@ -196,9 +196,9 @@ function emailHtml(r){
       ${latest}
     </table></td></tr>
   <tr><td align="center" style="padding:20px 24px 6px">
-    <a href="${e(r.link)}" style="display:inline-block;background:#24577a;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:10px">View the full report &amp; recordings</a></td></tr>
+    <a href="${e(r.link)}" style="display:inline-block;background:#24577a;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:10px">View the full report</a></td></tr>
   <tr><td style="padding:14px 24px 22px;font-size:12.5px;line-height:1.6;color:#5b6b62">
-    The recordings in this link are available for 30 days.<br><br>Thank you,<br><b style="color:#1f2a24">Oholei Torah</b></td></tr>
+    Thank you,<br><b style="color:#1f2a24">Oholei Torah</b></td></tr>
 </table></td></tr></table></body></html>`;}
 const csvCell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 let bulkRows=[];
@@ -342,7 +342,7 @@ async function makeLink(obj){
   return base+'#'+await encode(obj);}
 async function share(obj){
   const url=await makeLink(obj);
-  try{await navigator.clipboard.writeText(url);msg('Parent link copied ✓ Paste it into an email or WhatsApp. Recordings in the link work for 30 days.');}
+  try{await navigator.clipboard.writeText(url);msg('Parent link copied ✓ Paste it into an email or WhatsApp.');}
   catch{prompt('Copy this link for the parents:',url);}
 }
 const MONTH=60*60*24*30;
@@ -370,7 +370,7 @@ $('rp-card').addEventListener('click',async e=>{
     drawVerse(cell.querySelector('.verse'),t.passage_text,listToMarks(t.teacher_marks));
     const u=await signed(t.audio_path,3600);if(u)cell.querySelector('audio').src=u;else cell.querySelector('audio').hidden=true;return;}
   if(sh){const t=tests.find(x=>x.id===sh.dataset.shareTest);msg('Preparing link…');
-    await share({v:1,name:card.name,cls:card.cls,made:Date.now(),tests:[testPayload(t,await signed(t.audio_path,MONTH))]});return;}
+    await share({v:1,name:card.name,cls:card.cls,made:Date.now(),tests:[testPayload(t,null)]});return;}
   if(rp&&card){msg('Preparing link…');await share(await reportPayload(summarize(student)));}
 });
 })();

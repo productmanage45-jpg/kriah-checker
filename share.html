@@ -82,7 +82,6 @@ async function decode(code){const b=atob(code.replace(/-/g,'+').replace(/_/g,'/'
       html+=`<details class="card old"><summary class="top">${head(t)}</summary>${body(t)}</details>`;}});
   if(d.skills){html+=`<div class="card"><h2>Reading levels</h2><div class="scroll"><table><tr><th>Level</th><th>Skill</th><th>Status</th><th>Score</th></tr>`+
     d.skills.map(s=>`<tr><td><b>${esc(s.n)}</b></td><td>${esc(s.d)} <span class="he">${s.ex!=='—'?esc(s.ex):''}</span></td><td><span class="chip ${chipClass(s.st)}">${esc(s.st)}</span></td><td>${s.sc!=null?s.sc+'%':''}</td></tr>`).join('')+'</table></div></div>';}
-  html+=`<p class="muted" style="text-align:center">Recordings in this link are available for 30 days from ${fmt(d.made)}.</p>`;
   app.innerHTML=html;
   for(const a of app.querySelectorAll('audio'))a.addEventListener('error',()=>{a.outerHTML='<p class="muted" style="text-align:center">This recording link has expired.</p>';});
 })();

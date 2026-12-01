@@ -138,7 +138,7 @@ body.focus-lock{overflow:hidden}
     </div>
     <div class="row" id="t-darga-box" style="margin-top:10px">
       <div><label class="f" for="t-level">Darga</label><select id="t-level"></select></div>
-      <div><label class="f" for="t-count">Number of words</label><input id="t-count" type="number" min="3" max="80" value="12" style="width:7em"></div>
+      <div><label class="f" for="t-count-sel">Number of words</label><div style="display:flex;gap:6px"><select id="t-count-sel"><option value="20" selected>20</option><option value="50">50</option><option value="custom">Custom…</option></select><input id="t-count" type="number" min="3" max="80" value="20" style="width:6em" hidden aria-label="Custom number of words"></div></div>
     </div>
     <div class="row" id="t-passage-box" style="margin-top:10px" hidden>
       <div><label class="f" for="t-source">Passage</label><select id="t-source">
@@ -340,7 +340,7 @@ function buildPassage(){
   $('t-level-info').textContent=$('t-source').value==='davening'?'Standard siddur text (same as Chabad for these sections), without trop.':'Chumash text with nikud, without trop.';
 }
 function newLevelWords(){
-  const v=$('t-level').value,c=Math.max(3,Math.min(80,+$('t-count').value||12));
+  const v=$('t-level').value,c=Math.max(3,Math.min(80,+$('t-count').value||20));
   curText=makeLevelWords(v,c);curTitle=levelTitle(v);
   const u=levelUniqueCount(v);$('t-level-info').textContent=levelInfo(v)+(u&&c>u?` · This darga has ${u} different words, so some repeat.`:'');
 }
@@ -369,6 +369,8 @@ async function refreshLock(){const sel=$('t-level'),sid=$('t-student').value,my=
   if(isDarga()&&sel.selectedIndex===hold)$('t-level-info').textContent=levelInfo(sel.value)+' · Later dargas unlock when this one is passed.';}
 $('t-level').onchange=()=>{newLevelWords();tMarks.clear();drawTest();};
 $('t-count').onchange=()=>{newLevelWords();tMarks.clear();drawTest();};
+$('t-count-sel').onchange=()=>{const v=$('t-count-sel').value,custom=v==='custom';$('t-count').hidden=!custom;
+  if(custom){$('t-count').focus();return;}$('t-count').value=v;$('t-count').onchange();};
 $('t-source').onchange=async()=>{await loadSource();tMarks.clear();drawTest();};
 $('t-section').onchange=async()=>{$('t-len').value=99;await loadSource();tMarks.clear();drawTest();};
 $('t-start').onchange=$('t-len').onchange=()=>{buildPassage();tMarks.clear();drawTest();};
