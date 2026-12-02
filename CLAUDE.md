@@ -9,6 +9,7 @@ Data lives in Supabase (`tests`, `students`, `classes`, `recordings`, `class_acc
 - `teachers.js` — admin vs teacher access. `progress.js` — AI accuracy tracking. `sounds.js` — sound trainer.
 - `emails.js` — admin **Emails** tab ported from the old sheet: settings, per-darga green/yellow/red/not-tested messages, parent + melamed emails, preview/send, log. Tables in `sql/email-system.sql`; setup in `docs/parent-emails-setup.md`.
 - `sql/` — SQL to run by hand in the Supabase SQL editor (the app can't change the schema itself).
+- `students.system_id` = the school's System Id (e.g. s2294272, from the school's student export); unique, hidden from teachers. Match boys by it, never by name (two boys can share a name).
 - `share.html` — public parent report page. `practice.html` — standalone checker/trainer.
 - After changing a shared script, bump its `?v=` cache-buster where it is loaded.
 
