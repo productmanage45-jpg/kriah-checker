@@ -1,0 +1,347 @@
+// ===== Parent emails (admins) =====
+// Ported from the old Google Sheets "Send Marks to Parents" system:
+//  • Settings: test mode, sender, subject, intro line, signature, CC the melamed
+//  • Messages: per darga, a green / yellow / red / orange (not tested) message, color cut-offs, attachment links
+//  • Parents: parent email(s) per boy, melamed name + email per class (paste-import from the old sheet)
+//  • Send: pick a darga + classes → each boy gets the message for his color, a progress bar and the signature
+// Tables: email_settings, email_templates, email_log, classes.melamed / melamed_email (sql/email-system.sql)
+(function(){
+const LEVELS=window.KRIAH_LEVELS||[];
+// The 27 dargas on the progress bar: 1–27, where darga 14 is the first review test (סופי). The final review is not on the bar.
+const NUMBERED=LEVELS.filter(l=>l.id!=='sofi2');
+// The school's Google OAuth Client ID (not a secret). Empty = no "Send" button; copy into Gmail instead.
+const GOOGLE_CLIENT_ID=window.KRIAH_GOOGLE_CLIENT_ID||'';
+// Progress rules from the old system: א and ב count as passed for everyone; ה is not tested on its own (it passes with ד).
+const ASSUMED_PASSED=['l1','l2'],FOLLOWS_PREVIOUS={l5:'l4'};
+const COLORS=[['green','🟢 Green message','Mastered'],['yellow','🟡 Yellow message','Approaching'],['red','🔴 Red message','Needs reinforcement'],['na','🟠 Not tested message','Not tested']];
+const PLACEHOLDERS='{first} {last} {student} {class} {melamed} {darga} {score} {max} {percent}';
+
+let S=null,T={},tests=[],logRows=[],items=[],tab='send';
+const titleToLevel=new Map(LEVELS.map(l=>[`דרגא ${l.n}${l.p?' · '+l.p:''}`,l]));
+
+// ---- Helpers ----
+function hebNum(n){n=+n;if(n===15)return 'טו';if(n===16)return 'טז';
+  return['','י','כ','ל'][Math.floor(n/10)]+['','א','ב','ג','ד','ה','ו','ז','ח','ט'][n%10];}
+const dargaName=l=>!l?'':/^\d+$/.test(l.n)?`דרגא ${hebNum(l.n)}`:'מבחן סופי';
+// For dropdowns: "Darga 8 · ‹דרגא ח› · description" (the Hebrew is isolated so it doesn't flip the line)
+const dargaLabel=l=>`${/^\d+$/.test(l.n)?'Darga '+l.n:l.id==='sofi1'?'Review 1':'Final review'} · ⁨${dargaName(l)}⁩ · ${l.d}`;
+const byId=id=>LEVELS.find(l=>l.id===id);
+const emailsIn=v=>String(v||'').split(/[,;\s]+/).filter(e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+const realEmails=v=>emailsIn(v).filter(e=>!/@example\.com$/i.test(e));
+const fmtWhen=d=>new Date(d).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const nl2br=s=>esc(s).replace(/\r?\n/g,'<br>');
+const tpl=id=>T[id]||{level_id:id,green:'',yellow:'',red:'',na:'',green_min:95,yellow_min:85,attachments:''};
+
+// Words read correctly on a darga test: words with no mistake marked, out of all the words
+function wordScore(t){const words=splitWords(t.passage_text||'');if(!words.length)return null;
+  const wrong=new Set((t.teacher_marks||[]).map(m=>m.w)).size,correct=Math.max(0,words.length-wrong);
+  return{correct,total:words.length,pct:Math.round(100*correct/words.length)};}
+// The app's usual score: % of letters read correctly (same as the Reports tab)
+function letterPct(t){const total=splitWords(t.passage_text||'').reduce((n,w)=>n+segments(w).length,0);if(!total)return '';
+  return Math.max(0,Math.round(100*(1-new Set((t.teacher_marks||[]).map(m=>m.w+':'+m.c)).size/total)));}
+function colorOf(sc,t){if(!sc)return 'na';return sc.pct>=t.green_min?'green':sc.pct>=t.yellow_min?'yellow':'red';}
+function latestOn(sid,lid){let x=null;for(const t of tests)if(t.student_id===sid&&t.level?.id===lid)x=t;return x;}
+// The first darga he hasn't passed (green or yellow = passed)
+function progressFor(sid){
+  const passed=id=>{if(ASSUMED_PASSED.includes(id))return true;if(FOLLOWS_PREVIOUS[id])return passed(FOLLOWS_PREVIOUS[id]);
+    const t=latestOn(sid,id);if(!t)return false;const c=colorOf(wordScore(t),tpl(id));return c==='green'||c==='yellow';};
+  let cur=NUMBERED.length;for(let i=0;i<NUMBERED.length;i++)if(!passed(NUMBERED[i].id)){cur=i;break;}
+  return{current:cur,done:cur,total:NUMBERED.length};}
+
+// Placeholders: {first} {student} … (any case). Values are escaped; the template itself is trusted HTML.
+function fill(html,v){return String(html||'').replace(/\{(\w+)\}/g,(m,k)=>{k=k.toLowerCase();return k in v?esc(v[k]):m;});}
+// Keep only bold / italic / underline / links / line breaks from the editors
+function cleanHtml(root){
+  const out=[];
+  const walk=(n,inBlock)=>{for(const c of n.childNodes){
+    if(c.nodeType===3){out.push(esc(c.nodeValue).replace(/\r?\n/g,'<br>'));continue;}if(c.nodeType!==1)continue;
+    const tag=c.tagName.toLowerCase();
+    if(tag==='br'){out.push('<br>');continue;}
+    const block=tag==='div'||tag==='p';
+    if(block&&out.length&&!/<br>$/.test(out[out.length-1]))out.push('<br>');
+    const fw=c.style?.fontWeight,bold=tag==='b'||tag==='strong'||fw==='bold'||+fw>=600,ital=tag==='i'||tag==='em',und=tag==='u';
+    const href=tag==='a'&&/^(https?:|mailto:)/i.test(c.getAttribute('href')||'')?c.getAttribute('href'):null;
+    const open=[],close=[];
+    if(href){open.push(`<a href="${esc(href)}">`);close.unshift('</a>');}
+    if(bold){open.push('<b>');close.unshift('</b>');}if(ital){open.push('<i>');close.unshift('</i>');}if(und){open.push('<u>');close.unshift('</u>');}
+    out.push(...open);walk(c);out.push(...close);}};
+  walk(root);return out.join('').replace(/(<br>)+$/,'');}
+
+// ---- The email ----
+function progressHtml(p){
+  let cells='',labels='';
+  NUMBERED.forEach((l,i)=>{const isCur=i===p.current,bg=i<p.current?'#34a853':isCur?'#fbbc04':'#e3e3e3';
+    cells+=`<td style="height:22px;background:${bg};border-radius:3px;${isCur?'border:2px solid #1f3864;':''}">&nbsp;</td>`;
+    labels+=`<td style="font-size:11px;line-height:1.2;text-align:center;padding-top:2px;${isCur?'color:#1f3864;font-weight:bold':'color:#777'}">${hebNum(i+1)}</td>`;});
+  const line=p.current>=p.total?`Completed all ${p.total} dargas!`:`${p.done} of ${p.total} dargas completed &nbsp;·&nbsp; Now working on: <b><span dir="rtl">${dargaName(NUMBERED[p.current])}</span></b>`;
+  const key=c=>`<span style="display:inline-block;width:10px;height:10px;background:${c};border-radius:2px;vertical-align:middle"></span> `;
+  return `<div style="margin:20px 0 8px"><div style="font-size:16px;font-weight:bold;color:#1f3864;margin-bottom:8px">Kriah Progress</div>
+<table dir="rtl" cellpadding="0" cellspacing="2" style="width:100%;border-collapse:separate;table-layout:fixed"><tr>${cells}</tr><tr>${labels}</tr></table>
+<div style="font-size:14px;margin-top:8px">${line}</div>
+<div style="font-size:11px;color:#888;margin-top:4px">${key('#34a853')}Completed &nbsp; ${key('#fbbc04')}Working on now</div></div>`;}
+function attachHtml(text){const links=String(text||'').split(/\s+/).filter(x=>/^https?:\/\//.test(x));if(!links.length)return '';
+  return `<div style="margin:18px 0 6px">${links.map((u,i)=>`<a href="${esc(u)}" style="display:inline-block;margin:0 8px 8px 0;padding:8px 14px;border:1px solid #1f3864;border-radius:6px;color:#1f3864;text-decoration:none;font-size:14px">📎 ${links.length>1?`Attachment ${i+1}`:'Assessment sheet'}</a>`).join('')}</div>`;}
+function emailHtml(it,note){
+  const v=it.vars,t=tpl(it.level.id),msgHtml=t[it.color]||'';
+  let h='<div style="font-family:Georgia,\'Times New Roman\',Times,serif;font-size:15px;color:#222;max-width:640px;line-height:1.6">';
+  if(S.test_mode)h+=`<div style="background:#fff4ce;border:1px solid #e0b600;padding:8px 10px;margin-bottom:14px;font-size:13px"><b>TEST EMAIL.</b> In live mode this would go to: ${esc(it.liveTo||'(no parent email yet)')}${S.cc_melamed?` &nbsp;·&nbsp; CC: ${esc(it.liveCc||'(no melamed email yet)')}`:''}</div>`;
+  h+=`<div style="border-bottom:3px solid #1f3864;padding-bottom:8px;margin-bottom:16px"><div style="font-size:20px;font-weight:bold;color:#1f3864">Kriah Report – <span dir="rtl">${esc(v.student)}</span></div>
+<div style="font-size:13px;color:#555;margin-top:4px">${[v.class,v.melamed?'כיתת '+v.melamed:'',v.darga].filter(x=>String(x||'').trim()).map(x=>`<span dir="rtl">${esc(x)}</span>`).join(' &nbsp;·&nbsp; ')}</div></div>`;
+  if(S.intro)h+=`<p>${fill(S.intro,v)}</p>`;
+  if(msgHtml)h+=`<p>${fill(msgHtml,v)}</p>`;
+  if(note)h+=`<p>${nl2br(note)}</p>`;
+  h+=progressHtml(it.progress);
+  h+=attachHtml(t.attachments);
+  if(S.signature)h+=`<p style="margin-top:18px">${fill(S.signature,{})}</p>`;
+  return h+'</div>';}
+const subjectFor=it=>(S.test_mode?'[TEST] ':'')+String(S.subject||'{darga} Results – {student}').replace(/\{(\w+)\}/g,(m,k)=>it.vars[k.toLowerCase()]??m);
+
+// ---- UI ----
+const css=document.createElement('style');css.textContent=`
+#v-emails .em-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+#v-emails .em-tabs .btn.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#v-emails .em-ed{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:90px;background:var(--card);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#v-emails .em-ed:focus{outline:2px solid var(--accent);outline-offset:1px}
+#v-emails .em-tool{display:flex;gap:4px;margin:4px 0}#v-emails .em-tool button{padding:2px 10px;font-size:.85rem;min-height:0}
+#v-emails .em-lab{display:block;font-weight:600;margin:16px 0 2px;padding:4px 10px;border-radius:8px;width:fit-content}
+#v-emails .em-green{background:#d9ead3;color:#1f3a1a}#v-emails .em-yellow{background:#fff2cc;color:#4d3b00}#v-emails .em-red{background:#f4cccc;color:#5a1414}#v-emails .em-na{background:#fce5cd;color:#5a3000}
+#v-emails .em-grid{display:grid;grid-template-columns:max-content 1fr;gap:10px 14px;align-items:start}
+#v-emails .em-grid>label{font-weight:600;padding-top:8px}
+@media (max-width:640px){#v-emails .em-grid{grid-template-columns:1fr}#v-emails .em-grid>label{padding-top:0}}
+#v-emails table.em-list td,#v-emails table.em-list th{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+#v-emails .em-dot{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:600;white-space:nowrap}
+#v-emails .em-he{direction:rtl;unicode-bidi:isolate}
+#v-emails .em-classes{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0}#v-emails .em-classes label{display:flex;gap:6px;align-items:center}
+#v-emails input[type=checkbox]{width:20px;height:20px;min-height:0}
+#v-emails iframe.em-prev{width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;background:#fff}
+#v-emails .em-parents input{width:100%;min-width:180px}`;
+document.head.append(css);
+
+const btn=document.createElement('button');btn.className='btn';btn.type='button';btn.dataset.view='emails';btn.textContent='Emails';btn.hidden=true;
+$('signout').before(btn);
+const sec=document.createElement('section');sec.id='v-emails';sec.hidden=true;
+sec.innerHTML=`<div class="card"><div class="em-tabs">
+    <button class="btn" type="button" data-tab="send">Send</button><button class="btn" type="button" data-tab="messages">Messages per darga</button>
+    <button class="btn" type="button" data-tab="settings">Settings</button><button class="btn" type="button" data-tab="parents">Parents &amp; melamdim</button></div>
+  <div id="em-body"></div></div>`;
+$('v-classes').after(sec);
+const OTHER=['setup','login','test','review','classes','reports','teachers','progress'];
+document.querySelectorAll('#nav [data-view]').forEach(b=>{if(b!==btn)b.addEventListener('click',()=>{sec.hidden=true;btn.classList.remove('on');});});
+btn.onclick=async()=>{for(const v of OTHER){const el=$('v-'+v);if(el)el.hidden=true;}
+  document.querySelectorAll('#nav [data-view]').forEach(b=>b.classList.toggle('on',b===btn));sec.hidden=false;msg('');await open(tab);};
+// Admins only (the database also enforces it)
+const origRole=window.applyRole;window.applyRole=async function(){if(origRole)await origRole();btn.hidden=!window.IS_ADMIN;};
+sec.querySelector('.em-tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)open(b.dataset.tab);};
+
+async function loadSettings(){
+  const a=await sb.from('email_settings').select('*').eq('id',1).maybeSingle(),b=await sb.from('email_templates').select('*');
+  if(a.error||b.error){$('em-body').innerHTML=`<p><b>The email tables are not set up yet.</b> Run <code>sql/email-system.sql</code> once in Supabase (SQL Editor → New query → paste → Run), then click Emails again.</p>`;return false;}
+  S=a.data||{id:1,test_mode:true,cc_melamed:true,subject:'{darga} Results – {student}'};T={};for(const t of b.data)T[t.level_id]=t;return true;}
+async function open(which){tab=which;sec.querySelectorAll('.em-tabs [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===which));
+  $('em-body').onchange=null;$('em-body').innerHTML='<p class="muted">Loading…</p>';await loadRoster();if(!await loadSettings())return;
+  ({send:drawSend,messages:drawMessages,settings:drawSettings,parents:drawParents})[which]();}
+
+const editor=(id,html)=>`<div class="em-tool"><button class="btn" type="button" data-cmd="bold" data-for="${id}"><b>B</b></button><button class="btn" type="button" data-cmd="italic" data-for="${id}"><i>I</i></button><button class="btn" type="button" data-cmd="underline" data-for="${id}"><u>U</u></button><button class="btn" type="button" data-cmd="link" data-for="${id}">Link</button><button class="btn" type="button" data-cmd="removeFormat" data-for="${id}">Plain</button></div><div class="em-ed" id="${id}" contenteditable="true" dir="auto">${html||''}</div>`;
+sec.addEventListener('mousedown',e=>{if(e.target.closest('[data-cmd]'))e.preventDefault();});   // keep the text selection
+sec.addEventListener('click',e=>{const b=e.target.closest('[data-cmd]');if(!b)return;const ed=$(b.dataset.for);ed.focus();
+  if(b.dataset.cmd==='link'){const u=prompt('Link address (https://…):');if(u&&/^(https?:|mailto:)/i.test(u.trim()))document.execCommand('createLink',false,u.trim());return;}
+  document.execCommand(b.dataset.cmd);if(b.dataset.cmd==='removeFormat')document.execCommand('unlink');});
+// Pasting: keep it plain text so formatting from Word / Sheets doesn't come along
+sec.addEventListener('paste',e=>{if(!e.target.closest('.em-ed'))return;e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));});
+const edVal=id=>cleanHtml($(id));
+async function whoAmI(){const{data}=await sb.auth.getUser();return data.user?.email||'';}
+
+// ---- Settings tab ----
+function drawSettings(){
+  $('em-body').innerHTML=`<div class="em-grid">
+    <label for="es-test">Test mode</label><div><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="es-test" ${S.test_mode?'checked':''}> ON: every email goes to the test recipient, not to parents</label>
+      <p class="muted" style="margin:4px 0 0">Turn OFF only when you are ready to email real parents.</p></div>
+    <label for="es-rcpt">Test recipient</label><input id="es-rcpt" type="email" value="${esc(S.test_recipient||'')}" placeholder="kria@oholeitorah.com">
+    <label for="es-name">Sender name</label><input id="es-name" value="${esc(S.sender_name||'')}" placeholder="Pre1א Kriah Team - Oholei Torah">
+    <label for="es-reply">Reply-to email</label><input id="es-reply" type="email" value="${esc(S.reply_to||'')}" placeholder="Optional">
+    <label for="es-subj">Subject</label><div><input id="es-subj" value="${esc(S.subject||'')}" style="width:100%"><p class="muted" style="margin:4px 0 0">Placeholders: ${PLACEHOLDERS}</p></div>
+    <label>Intro line</label><div>${editor('es-intro',S.intro)}</div>
+    <label>Signature</label><div>${editor('es-sig',S.signature)}</div>
+    <label for="es-cc">CC the melamed</label><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="es-cc" ${S.cc_melamed?'checked':''}> Each email is CCed to that boy's melamed (never in test mode)</label>
+  </div><p style="margin-top:16px"><button class="btn primary" id="es-save" type="button">Save settings</button></p>`;
+  $('es-save').onclick=async()=>{
+    const row={id:1,test_mode:$('es-test').checked,test_recipient:$('es-rcpt').value.trim()||null,sender_name:$('es-name').value.trim()||null,reply_to:$('es-reply').value.trim()||null,
+      subject:$('es-subj').value.trim()||'{darga} Results – {student}',intro:edVal('es-intro'),signature:edVal('es-sig'),cc_melamed:$('es-cc').checked,updated_at:new Date().toISOString(),updated_by:await whoAmI()};
+    if(row.test_mode&&!emailsIn(row.test_recipient).length){msg('Test mode is on: type a test recipient first.');return;}
+    if(!row.test_mode&&S.test_mode&&!confirm('Turn OFF test mode?\n\nFrom now on, clicking Send will email REAL parents.'))return;
+    const r=await sb.from('email_settings').upsert(row);msg(r.error?'Could not save the settings.':'Settings saved ✓');if(!r.error)S=row;};}
+
+// ---- Messages tab ----
+let msgLevel=null;
+function drawMessages(){
+  msgLevel=msgLevel||NUMBERED.find(l=>T[l.id])?.id||'l4';
+  const t=tpl(msgLevel);
+  const opts=LEVELS.map(l=>`<option value="${l.id}" ${l.id===msgLevel?'selected':''}>${esc(dargaLabel(l))}${T[l.id]?' ✓':''}</option>`).join('');
+  $('em-body').innerHTML=`<div class="row"><div><label class="f" for="em-lvl">Darga</label><select id="em-lvl">${opts}</select></div>
+      <div><label class="f" for="em-copy">Start from another darga's messages</label><select id="em-copy"><option value="">—</option>${LEVELS.filter(l=>T[l.id]&&l.id!==msgLevel).map(l=>`<option value="${l.id}">${esc(dargaName(l))}</option>`).join('')}</select></div></div>
+    <p class="muted">Each boy gets the message for his color on this darga's latest test. Placeholders: ${PLACEHOLDERS}. <b>{score}</b> = words read correctly, <b>{max}</b> = words on the test.</p>
+    <div class="row"><div><label class="f" for="em-gmin">Green from (% correct)</label><input id="em-gmin" type="number" min="0" max="100" value="${t.green_min}" style="width:7em"></div>
+      <div><label class="f" for="em-ymin">Yellow from (% correct)</label><input id="em-ymin" type="number" min="0" max="100" value="${t.yellow_min}" style="width:7em"></div>
+      <p class="muted" id="em-cut" style="margin:0;align-self:end"></p></div>
+    ${COLORS.map(([k,label])=>`<span class="em-lab em-${k}">${label}</span>${k==='na'?'<p class="muted" style="margin:2px 0">For boys with no test on this darga. They are not ticked by default in the Send list.</p>':''}${editor('em-'+k,t[k])}`).join('')}
+    <label class="f" for="em-att" style="margin-top:16px">📎 Attachment links (one per line, e.g. a Google Drive link to the assessment sheet)</label>
+    <textarea id="em-att" rows="3" style="width:100%">${esc(t.attachments||'')}</textarea>
+    <p class="muted" style="margin:2px 0 0">They appear as buttons in the email. Make sure each file is shared as "Anyone with the link can view".</p>
+    <p style="margin-top:16px"><button class="btn primary" id="em-save" type="button">Save messages</button></p>`;
+  const cut=()=>{const g=+$('em-gmin').value,y=+$('em-ymin').value;$('em-cut').textContent=`On a 20-word test: green ${Math.ceil(g/5)}+, yellow ${Math.ceil(y/5)}–${Math.ceil(g/5)-1}, red ${Math.ceil(y/5)-1} or less`;};
+  $('em-gmin').oninput=$('em-ymin').oninput=cut;cut();
+  $('em-lvl').onchange=()=>{msgLevel=$('em-lvl').value;drawMessages();};
+  $('em-copy').onchange=()=>{const src=T[$('em-copy').value];if(!src)return;
+    for(const[k]of COLORS)$('em-'+k).innerHTML=src[k]||'';$('em-gmin').value=src.green_min;$('em-ymin').value=src.yellow_min;$('em-att').value=src.attachments||'';cut();
+    msg(`Copied from ${dargaName(byId(src.level_id))}. Change what you need, then Save.`);};
+  $('em-save').onclick=async()=>{const g=+$('em-gmin').value,y=+$('em-ymin').value;
+    if(!(g>y&&y>0&&g<=100)){msg('Green must be higher than yellow, and both between 1 and 100.');return;}
+    const row={level_id:msgLevel,green_min:g,yellow_min:y,attachments:$('em-att').value.trim()||null,updated_at:new Date().toISOString(),updated_by:await whoAmI()};
+    for(const[k]of COLORS)row[k]=edVal('em-'+k)||null;
+    const r=await sb.from('email_templates').upsert(row);msg(r.error?'Could not save the messages.':`Messages for ${dargaName(byId(msgLevel))} saved ✓`);if(!r.error){T[msgLevel]=row;}};}
+
+// ---- Parents tab ----
+const norm=s=>String(s||'').replace(/[‎‏‪-‮]/g,'').replace(/[֑-ׇ]/g,'').replace(/[׳'"`]/g,'').replace(/[\s\-–־]+/g,' ').trim().toLowerCase();
+function drawParents(){
+  const missing=students.filter(s=>!realEmails(s.parent_email).length).length;
+  $('em-body').innerHTML=`<p class="muted">Several parent emails can go in one box, separated by commas. Changes save when you leave a box. ${missing?`<b>${missing}</b> boy${missing===1?' has':'s have'} no parent email yet.`:'Every boy has a parent email ✓'}</p>
+    ${classes.map(c=>{const kids=students.filter(s=>s.class_id===c.id);return `<h3 style="margin:22px 0 6px">${esc(c.name)}</h3>
+      <div class="row"><div><label class="f">Melamed (as it should appear in emails)</label><input data-cls="${c.id}" data-field="melamed" dir="auto" value="${esc(c.melamed||'')}" placeholder="ר' גולדשטיין"></div>
+        <div style="flex:1"><label class="f">Melamed email (for CC)</label><input data-cls="${c.id}" data-field="melamed_email" type="email" value="${esc(c.melamed_email||'')}" style="width:100%"></div></div>
+      <div class="scroll"><table class="em-list em-parents"><tr><th>Boy</th><th>Parent email(s)</th></tr>${kids.map(s=>`<tr><td class="em-he" style="white-space:nowrap"><b>${esc(s.name)}</b></td><td><input data-sid="${s.id}" value="${esc(s.parent_email||'')}" dir="ltr"></td></tr>`).join('')||'<tr><td colspan="2">No boys in this class.</td></tr>'}</table></div>`;}).join('')}
+    <details style="margin-top:24px"><summary><b>Paste from the old sheet</b></summary>
+      <p class="muted">In the old spreadsheet, open the hidden <b>Parent Emails</b> tab, select the rows (Class, Melamed, First Name, Last Name, Parent Email(s)), copy, and paste them here. Boys are matched by class and name. Existing emails are replaced; melamed names fill in only where empty.</p>
+      <textarea id="ep-paste" rows="6" style="width:100%" dir="auto"></textarea><p><button class="btn primary" id="ep-import" type="button">Import</button></p><div id="ep-result"></div></details>`;
+  $('em-body').onchange=async e=>{const el=e.target;
+    if(el.dataset.sid){const v=el.value.trim(),bad=v&&!emailsIn(v).length;if(bad){msg('That does not look like an email address.');return;}
+      const r=await sb.from('students').update({parent_email:v||null}).eq('id',el.dataset.sid);msg(r.error?'Could not save the email.':'Saved ✓');
+      if(!r.error){const s=students.find(x=>x.id===el.dataset.sid);if(s)s.parent_email=v||null;}return;}
+    if(el.dataset.cls){const r=await sb.from('classes').update({[el.dataset.field]:el.value.trim()||null}).eq('id',el.dataset.cls).select();
+      msg(r.error||!r.data?.length?'Could not save. Run sql/email-system.sql in Supabase first.':'Saved ✓');
+      if(!r.error){const c=classes.find(x=>x.id===el.dataset.cls);if(c)c[el.dataset.field]=el.value.trim()||null;}}};
+  $('ep-import').onclick=importPaste;}
+async function importPaste(){
+  const rows=$('ep-paste').value.split(/\r?\n/).map(l=>l.split('\t').map(x=>x.trim())).filter(r=>r.length>=5&&r[0]&&r[2]&&!/^class$/i.test(r[0]));
+  if(!rows.length){msg('Paste the rows copied from the sheet (they are separated by tabs).');return;}
+  const clsBy=new Map(classes.map(c=>[norm(c.name),c])),done=[],nomatch=[];let melamdim=0;
+  for(const[cn,mel,first,last,em]of rows){const c=clsBy.get(norm(cn));
+    const s=c&&students.find(x=>x.class_id===c.id&&norm(x.name)===norm(first+' '+last));
+    if(!s){nomatch.push(`${cn} · ${first} ${last}`);continue;}
+    const list=emailsIn(em);if(list.length&&list.join(', ')!==s.parent_email){const r=await sb.from('students').update({parent_email:list.join(', ')}).eq('id',s.id);if(!r.error){s.parent_email=list.join(', ');done.push(s.name);}}
+    if(mel&&!c.melamed){const r=await sb.from('classes').update({melamed:mel}).eq('id',c.id).select();if(!r.error&&r.data?.length){c.melamed=mel;melamdim++;}}}
+  drawParents();$('em-body').querySelector('details').open=true;
+  $('ep-result').innerHTML=`<p><b>${done.length}</b> parent email${done.length===1?'':'s'} saved${melamdim?`, ${melamdim} melamed name${melamdim===1?'':'s'} filled in`:''}.</p>`+
+    (nomatch.length?`<p><b>${nomatch.length} not matched</b> (the class or name is spelled differently here; fix them in the boxes above):</p><ul class="em-he">${nomatch.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'');
+  msg('Import finished ✓');}
+
+// ---- Send tab ----
+let sendLevel=null,sendClasses=null,previewIdx=0;
+function drawSend(){
+  sendLevel=sendLevel||NUMBERED.filter(l=>T[l.id]).pop()?.id||'l4';sendClasses=sendClasses||classes.map(c=>c.id);
+  $('em-body').innerHTML=`${S.test_mode?`<p style="background:var(--yel-bg);color:var(--yel);padding:8px 12px;border-radius:10px"><b>Test mode is ON.</b> Every email goes to ${esc(S.test_recipient||'(no test recipient set)')}, not to parents.</p>`:
+      `<p style="background:var(--miss-bg);color:var(--miss);padding:8px 12px;border-radius:10px"><b>LIVE.</b> Send emails real parents.</p>`}
+    <div class="row"><div><label class="f" for="sd-lvl">Darga</label><select id="sd-lvl">${LEVELS.map(l=>`<option value="${l.id}" ${l.id===sendLevel?'selected':''}>${esc(dargaLabel(l))}${T[l.id]?'':' (no messages yet)'}</option>`).join('')}</select></div></div>
+    <div class="em-classes">${classes.map(c=>`<label><input type="checkbox" data-sc="${c.id}" ${sendClasses.includes(c.id)?'checked':''}> ${esc(c.name)}</label>`).join('')}</div>
+    <label class="f" for="sd-note">Extra note for this batch (optional, plain text)</label><textarea id="sd-note" rows="2" style="width:100%" dir="auto"></textarea>
+    <p><button class="btn primary" id="sd-load" type="button">Show the list</button></p><div id="sd-list"></div>`;
+  $('sd-lvl').onchange=()=>{sendLevel=$('sd-lvl').value;$('sd-list').innerHTML='';};
+  $('em-body').querySelectorAll('[data-sc]').forEach(i=>i.onchange=()=>{sendClasses=[...$('em-body').querySelectorAll('[data-sc]:checked')].map(x=>x.dataset.sc);$('sd-list').innerHTML='';});
+  $('sd-load').onclick=buildList;}
+async function buildList(){
+  if(!sendClasses.length){msg('Choose at least one class.');return;}
+  const level=byId(sendLevel),t=tpl(sendLevel);msg('Loading marks…');
+  const r=await sb.from('tests').select('id,student_id,class_id,passage_title,passage_text,teacher_marks,created_at').in('class_id',sendClasses).order('created_at',{ascending:true}).limit(10000);
+  if(r.error){msg('Could not load the tests.');return;}
+  tests=r.data.map(x=>({...x,level:titleToLevel.get(x.passage_title)||null}));
+  const lg=await sb.from('email_log').select('student_id,sent_at,mode,sent_to').eq('level_id',sendLevel).eq('status','Sent').order('sent_at',{ascending:true});
+  logRows=lg.data||[];msg('');
+  items=students.filter(s=>sendClasses.includes(s.class_id)).map(s=>{
+    const c=classes.find(x=>x.id===s.class_id),test=latestOn(s.id,sendLevel),sc=test?wordScore(test):null,color=colorOf(sc,t);
+    const{first,last}=splitName(s.name),liveTo=realEmails(s.parent_email).join(', '),liveCc=S.cc_melamed?realEmails(c?.melamed_email).join(', '):'';
+    const vars={first:first||s.name,last,student:s.name,class:c?.name||'',melamed:c?.melamed||'',darga:dargaName(level),score:sc?sc.correct:'',max:sc?sc.total:'',percent:test?letterPct(test):''};
+    const sent=logRows.filter(x=>x.student_id===s.id&&(x.mode==='LIVE'||S.test_mode)).pop();
+    let reason='';if(!t[color])reason=`No ${color==='na'?'"not tested"':color} message for this darga yet`;
+    else if(!S.test_mode&&!liveTo)reason='No parent email';
+    else if(S.test_mode&&!emailsIn(S.test_recipient).length)reason='No test recipient in Settings';
+    return{s,c,level,test,sc,color,vars,liveTo,liveCc,reason,sent,progress:progressFor(s.id),pick:!reason&&color!=='na'&&!sent};});
+  drawList();}
+const chip=c=>{const[,label]=COLORS.find(x=>x[0]===c)||[];const m={green:['#d9ead3','#1f3a1a'],yellow:['#fff2cc','#4d3b00'],red:['#f4cccc','#5a1414'],na:['#fce5cd','#5a3000']}[c];
+  return `<span class="em-dot" style="background:${m[0]};color:${m[1]}">${({green:'Green',yellow:'Yellow',red:'Red',na:'Not tested'})[c]}</span>`;};
+function drawList(){
+  const n=items.filter(x=>x.pick).length,gm=!!GOOGLE_CLIENT_ID;
+  const counts=['green','yellow','red','na'].map(c=>`${items.filter(x=>x.color===c).length} ${({green:'green',yellow:'yellow',red:'red',na:'not tested'})[c]}`).join(' · ');
+  $('sd-list').innerHTML=`<p class="muted">${items.length} boys · ${counts}</p>
+    <div class="row"><button class="btn" type="button" data-all="1">Tick all that can be sent</button><button class="btn" type="button" data-none="1">Untick all</button>
+      <button class="btn" type="button" data-prev="${Math.max(0,items.findIndex(x=>x.pick))}">Preview</button>
+      ${gm?`<button class="btn primary" type="button" id="sd-send" ${n?'':'disabled'}>Send ${n} email${n===1?'':'s'}${S.test_mode?' (test)':''}</button>`:''}</div>
+    ${gm?'':`<p class="muted">Sending straight from the app needs a one-time Google setup (docs/parent-emails-setup.md). Until then, for each boy click <b>Copy email</b>, then <b>Gmail</b>, paste into the message (Ctrl+V) and press Send.</p>`}
+    <div id="sd-prog" class="muted"></div>
+    <div class="scroll"><table class="em-list"><tr><th></th><th>Boy</th><th>Result</th><th>Sends to</th><th></th></tr>${items.map((x,i)=>`<tr>
+      <td><input type="checkbox" data-pick="${i}" ${x.pick?'checked':''} ${x.reason?'disabled':''}></td>
+      <td class="em-he" style="white-space:nowrap"><b>${esc(x.s.name)}</b><br><span class="muted">${esc(x.c?.name||'')}</span></td>
+      <td>${chip(x.color)} ${x.sc?`${x.sc.correct}/${x.sc.total}`:''}</td>
+      <td>${x.reason?`<span style="color:var(--miss)">${esc(x.reason)}</span>`:esc(S.test_mode?S.test_recipient:x.liveTo)}${x.sent?`<br><span class="muted">Sent ${fmtWhen(x.sent.sent_at)}${x.sent.mode==='TEST'?' (test)':''}</span>`:''}</td>
+      <td style="white-space:nowrap"><button class="btn rp-small" type="button" data-prev="${i}">Preview</button>${!gm&&!x.reason?` <button class="btn rp-small" type="button" data-copy="${i}">Copy email</button> <button class="btn rp-small" type="button" data-gmail="${i}">Gmail</button>`:''}</td></tr>`).join('')}</table></div>
+    <div id="sd-preview" hidden></div>`;
+  if(gm)loadGis();}
+$('v-emails').addEventListener('change',e=>{const i=e.target.dataset.pick;if(i==null)return;items[+i].pick=e.target.checked;
+  const n=items.filter(x=>x.pick).length,b=$('sd-send');if(b){b.disabled=!n;b.textContent=`Send ${n} email${n===1?'':'s'}${S.test_mode?' (test)':''}`;}});
+$('v-emails').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!$('sd-list')?.contains(b))return;const d=b.dataset;
+  if(d.all){items.forEach(x=>x.pick=!x.reason);drawList();return;}
+  if(d.none){items.forEach(x=>x.pick=false);drawList();return;}
+  if(d.prev!=null){previewIdx=+d.prev;showPreview();return;}
+  if(d.nav){previewIdx=(previewIdx+(+d.nav)+items.length)%items.length;showPreview();return;}
+  if(d.closeprev){$('sd-preview').hidden=true;return;}
+  if(b.id==='sd-send'){await sendPicked();return;}
+  const it=items[+(d.copy??d.gmail)];if(!it)return;const to=S.test_mode?S.test_recipient:it.liveTo,cc=S.test_mode?'':it.liveCc;
+  if(d.copy!=null){const html=emailHtml(it,$('sd-note').value.trim());
+    try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([html.replace(/<[^>]+>/g,' ')],{type:'text/plain'})})]);
+      b.textContent='Copied ✓';msg(`Email for ${it.s.name} copied. Now click Gmail and paste it into the message.`);}catch{msg('This browser could not copy the email. Use Chrome or Edge.');}return;}
+  window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}${cc?`&cc=${encodeURIComponent(cc)}`:''}&su=${encodeURIComponent(subjectFor(it))}`,'_blank');b.textContent='Opened ✓';});
+function showPreview(){const it=items[previewIdx];if(!it)return;const p=$('sd-preview');p.hidden=false;
+  const to=S.test_mode?S.test_recipient:it.liveTo,cc=S.test_mode?'':it.liveCc;
+  p.innerHTML=`<div class="row" style="margin-top:16px;align-items:center"><button class="btn" type="button" data-nav="-1">‹ Previous</button><b class="em-he">${esc(it.s.name)}</b> ${chip(it.color)}<button class="btn" type="button" data-nav="1">Next ›</button><button class="btn" type="button" data-closeprev="1">Close</button></div>
+    <p style="margin:6px 0"><b>To:</b> ${esc(to||'—')}${cc?` · <b>CC:</b> ${esc(cc)}`:''}${S.reply_to?` · <b>Reply-to:</b> ${esc(S.reply_to)}`:''}<br><b>Subject:</b> <span dir="auto">${esc(subjectFor(it))}</span>${it.reason?`<br><span style="color:var(--miss)">Won't be sent: ${esc(it.reason)}</span>`:''}</p>
+    <iframe class="em-prev" title="Email preview"></iframe>`;
+  p.querySelector('iframe').srcdoc=`<!doctype html><meta charset="utf-8"><body style="margin:16px;background:#fff">${emailHtml(it,$('sd-note').value.trim())}</body>`;
+  p.scrollIntoView({behavior:'smooth'});}
+
+// ---- Gmail sending (only when GOOGLE_CLIENT_ID is set) ----
+let gToken=null,gExp=0;
+function loadGis(){if(window.google?.accounts||document.getElementById('gis-script'))return;const s=document.createElement('script');s.id='gis-script';s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.append(s);}
+function getToken(){return new Promise((res,rej)=>{
+  if(gToken&&Date.now()<gExp-60000)return res(gToken);
+  if(!window.google?.accounts?.oauth2)return rej(new Error('Google is still loading. Click again in a moment.'));
+  const SEND='https://www.googleapis.com/auth/gmail.send';
+  google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:SEND,
+    callback:t=>{if(t.error||!google.accounts.oauth2.hasGrantedAllScopes(t,SEND))return rej(new Error('Google did not give permission. Click again and tick every box.'));
+      gToken=t.access_token;gExp=Date.now()+t.expires_in*1000;res(gToken);},
+    error_callback:e=>rej(new Error(e?.type==='popup_closed'?'The Google window was closed.':'Allow pop-ups for this site and try again.'))}).requestAccessToken();});}
+const utf8b64=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x);};
+const hdr=s=>/^[\x20-\x7e]*$/.test(s)?s:`=?UTF-8?B?${utf8b64(s)}?=`;
+function mime(it,me,note){const to=S.test_mode?S.test_recipient:it.liveTo,cc=S.test_mode?'':it.liveCc;
+  const lines=[`To: ${to}`];if(cc)lines.push(`Cc: ${cc}`);if(S.reply_to)lines.push(`Reply-To: ${S.reply_to}`);
+  lines.push(`From: ${S.sender_name?`${hdr(S.sender_name)} <${me}>`:me}`,`Subject: ${hdr(subjectFor(it))}`,'MIME-Version: 1.0','Content-Type: text/html; charset="UTF-8"','Content-Transfer-Encoding: base64','',
+    utf8b64(`<!doctype html><html><body>${emailHtml(it,note)}</body></html>`).replace(/.{1,76}/g,m=>m+'\r\n'));
+  return{raw:utf8b64(lines.join('\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),to,cc};}
+async function gmailSend(raw){
+  for(let attempt=0;attempt<4;attempt++){
+    const res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+gToken,'Content-Type':'application/json'},body:JSON.stringify({raw})});
+    if(res.ok)return null;if(res.status===401){gToken=null;throw new Error('The Google permission ran out. Click Send again to continue.');}
+    if(res.status===429||res.status>=500){await new Promise(x=>setTimeout(x,2000*2**attempt));continue;}
+    return `Gmail error ${res.status}`;}
+  return 'Gmail is busy, try again later';}
+async function sendPicked(){
+  const list=items.filter(x=>x.pick&&!x.reason);if(!list.length)return;
+  const again=list.filter(x=>x.sent).length,live=!S.test_mode;
+  if(!confirm(`${live?'LIVE: send to REAL parents':'TEST: send to '+S.test_recipient}\n\n${list.length} email${list.length>1?'s':''} for ${dargaName(byId(sendLevel))}.${again?`\n${again} of them already got this darga's email.`:''}\n\nSend now?`))return;
+  try{await getToken();}catch(err){msg(err.message);return;}
+  const me=await whoAmI(),note=$('sd-note').value.trim(),prog=$('sd-prog');let ok=0,fail=0;
+  for(let k=0;k<list.length;k++){const it=list[k];prog.textContent=`Sending ${k+1} of ${list.length}…`;
+    const m=mime(it,me,note);let err;
+    try{err=await gmailSend(m.raw);}catch(e2){prog.textContent=e2.message;break;}
+    if(err)fail++;else{ok++;it.sent={sent_at:new Date().toISOString(),mode:live?'LIVE':'TEST',sent_to:m.to};it.pick=false;}
+    const det=[];if(S.test_mode)det.push(`Live would go to: ${it.liveTo||'(no parent email)'}${S.cc_melamed?`, CC ${it.liveCc||'(no melamed email)'}`:''}`);if(err)det.push(err);
+    await sb.from('email_log').insert({mode:live?'LIVE':'TEST',level_id:sendLevel,class_id:it.s.class_id,student_id:it.s.id,sent_to:m.to,cc:m.cc||null,color:it.color,status:err?'FAILED':'Sent',details:det.join(' · ')||null});}
+  drawList();msg(`Sent ${ok} email${ok===1?'':'s'} ✓${fail?` · ${fail} failed (see the list and try again)`:''}`);}
+})();
