@@ -5,12 +5,13 @@ const MASTERED=95,PASSING=85,PRACTICE=70;
 const STATUS=[[MASTERED,'Mastered','m'],[PASSING,'Passing','p'],[PRACTICE,'Needs practice','n'],[-1,'Not yet','x']];
 const statusOf=s=>s==null?['Not tested','t']:STATUS.find(([min])=>s>=min).slice(1);
 const LEVELS=window.KRIAH_LEVELS||[];
-const titleToLevel=new Map(LEVELS.map(l=>[`דרגא ${l.n}${l.p?' · '+l.p:''}`,l]));
 let tests=[],cls='',student=null,card=null;
 
 // ---- Scoring ----
 function letterCount(text){return splitWords(text).reduce((n,w)=>n+segments(w).length,0);}
-function score(t){const total=letterCount(t.passage_text||'');if(!total)return null;
+// Darga tests store their score (items read correctly out of the sheet); NA = not tested. Older tests: % of letters.
+function score(t){if(t.na)return null;if(t.raw_score!=null&&t.max_score)return Math.round(100*t.raw_score/t.max_score);
+  const total=letterCount(t.passage_text||'');if(!total)return null;
   const marked=new Set((t.teacher_marks||[]).map(m=>m.w+':'+m.c)).size;return Math.max(0,Math.round(100*(1-marked/total)));}
 function mistakeDetails(t){const words=splitWords(t.passage_text||''),out={nikud:[],letter:[],missing:0};
   for(const m of t.teacher_marks||[]){const seg=segments(words[m.w]||'')[m.c]||'';
@@ -80,13 +81,15 @@ $('rp-class').onchange=()=>{$('rp-bulk').hidden=true;load();};$('rp-refresh').on
 async function load(){
   cls=$('rp-class').value;if(!cls){$('rp-overview').innerHTML='<p>Add a class first.</p>';return;}
   msg('Loading…');
-  const r=await sb.from('tests').select('id,student_id,passage_title,passage_text,teacher_marks,created_at,audio_path,duration').eq('class_id',cls).order('created_at',{ascending:true}).limit(5000);
+  const r=await sb.from('tests').select('id,student_id,passage_title,passage_text,teacher_marks,created_at,audio_path,duration,level_id,raw_score:score,max_score,na,fluency').eq('class_id',cls).order('created_at',{ascending:true}).limit(5000);
   if(r.error){msg('Could not load tests.');return;}msg('');
-  tests=r.data.map(t=>({...t,score:score(t),level:titleToLevel.get(t.passage_title)||null}));
+  tests=r.data.map(t=>({...t,score:score(t),level:KB.levelOf(t)}));
   drawOverview();if(student&&students.some(s=>s.id===student&&s.class_id===cls))drawCard(student);else $('rp-card').hidden=true;
 }
 function latestByLevel(list){const m=new Map();for(const t of list)if(t.level&&t.score!=null)m.set(t.level.id,t);return m;}
-function holding(byLevel){for(const l of LEVELS){const t=byLevel.get(l.id);if(!t||t.score<PASSING)return l;}return null;}
+// The darga he's on: same rules as the Test screen and the emails (banks.js — א/ב passed, ה with ד, green/yellow = passed)
+function holding(byLevel){const passed=KB.passedWith(id=>{const t=byLevel.get(id);return t?{score:t.score,max_score:100}:null;});
+  return KB.SEQUENCE.find(l=>!passed(l.id))||null;}
 
 function drawOverview(){
   const kids=students.filter(s=>s.class_id===cls);

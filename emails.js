@@ -7,8 +7,8 @@
 // Tables: email_settings, email_templates, email_log, classes.melamed / melamed_email (sql/email-system.sql)
 (function(){
 const LEVELS=window.KRIAH_LEVELS||[];
-// The 27 dargas on the progress bar: 1–27, where darga 14 is the first review test (סופי). The final review is not on the bar.
-const NUMBERED=LEVELS.filter(l=>l.id!=='sofi2');
+// The dargas on the progress bar (banks.js): every sheet that counts, in order; the final review is not on the bar.
+const NUMBERED=window.KB.SEQUENCE;
 // The school's Google OAuth Client ID (not a secret). Empty = no "Send" button; copy into Gmail instead.
 const GOOGLE_CLIENT_ID=window.KRIAH_GOOGLE_CLIENT_ID||'';
 // Progress rules from the old system: א and ב count as passed for everyone; ה is not tested on its own (it passes with ד).
@@ -17,14 +17,13 @@ const COLORS=[['green','🟢 Green message','Mastered'],['yellow','🟡 Yellow m
 const PLACEHOLDERS='{first} {last} {student} {class} {melamed} {darga} {score} {max} {percent}';
 
 let S=null,T={},tests=[],logRows=[],items=[],tab='send';
-const titleToLevel=new Map(LEVELS.map(l=>[`דרגא ${l.n}${l.p?' · '+l.p:''}`,l]));
 
 // ---- Helpers ----
 function hebNum(n){n=+n;if(n===15)return 'טו';if(n===16)return 'טז';
   return['','י','כ','ל'][Math.floor(n/10)]+['','א','ב','ג','ד','ה','ו','ז','ח','ט'][n%10];}
-const dargaName=l=>!l?'':/^\d+$/.test(l.n)?`דרגא ${hebNum(l.n)}`:'מבחן סופי';
+const dargaName=l=>!l?'':/^\d+$/.test(l.n)?`דרגא ${hebNum(l.n)}`:/^sofi/.test(l.id)?'מבחן סופי':l.title;
 // For dropdowns: "Darga 8 · ‹דרגא ח› · description" (the Hebrew is isolated so it doesn't flip the line)
-const dargaLabel=l=>`${/^\d+$/.test(l.n)?'Darga '+l.n:l.id==='sofi1'?'Review 1':'Final review'} · ⁨${dargaName(l)}⁩ · ${l.d}`;
+const dargaLabel=l=>`${/^\d+$/.test(l.n)?'Darga '+l.n:l.id==='sofi1'?'Review 1':l.id==='sofi2'?'Final review':'Sheet'} · ⁨${dargaName(l)}⁩ · ${l.d}`;
 const byId=id=>LEVELS.find(l=>l.id===id);
 const emailsIn=v=>String(v||'').split(/[,;\s]+/).filter(e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
 const realEmails=v=>emailsIn(v).filter(e=>!/@example\.com$/i.test(e));
@@ -33,11 +32,10 @@ const nl2br=s=>esc(s).replace(/\r?\n/g,'<br>');
 const tpl=id=>T[id]||{level_id:id,green:'',yellow:'',red:'',na:'',green_min:95,yellow_min:85,attachments:''};
 
 // Words read correctly on a darga test: words with no mistake marked, out of all the words
-function wordScore(t){const words=splitWords(t.passage_text||'');if(!words.length)return null;
-  const wrong=new Set((t.teacher_marks||[]).map(m=>m.w)).size,correct=Math.max(0,words.length-wrong);
-  return{correct,total:words.length,pct:Math.round(100*correct/words.length)};}
+// (stored score on darga tests; NA = not tested)
+function wordScore(t){const r=window.KB.result(t);return r&&!r.na?r:null;}
 // The app's usual score: % of letters read correctly (same as the Reports tab)
-function letterPct(t){const total=splitWords(t.passage_text||'').reduce((n,w)=>n+segments(w).length,0);if(!total)return '';
+function letterPct(t){if(t.score!=null&&t.max_score)return Math.round(100*t.score/t.max_score);if(t.na)return '';const total=splitWords(t.passage_text||'').reduce((n,w)=>n+segments(w).length,0);if(!total)return '';
   return Math.max(0,Math.round(100*(1-new Set((t.teacher_marks||[]).map(m=>m.w+':'+m.c)).size/total)));}
 function colorOf(sc,t){if(!sc)return 'na';return sc.pct>=t.green_min?'green':sc.pct>=t.yellow_min?'yellow':'red';}
 function latestOn(sid,lid){let x=null;for(const t of tests)if(t.student_id===sid&&t.level?.id===lid)x=t;return x;}
@@ -250,9 +248,9 @@ function drawSend(){
 async function buildList(){
   if(!sendClasses.length){msg('Choose at least one class.');return;}
   const level=byId(sendLevel),t=tpl(sendLevel);msg('Loading marks…');
-  const r=await sb.from('tests').select('id,student_id,class_id,passage_title,passage_text,teacher_marks,created_at').in('class_id',sendClasses).order('created_at',{ascending:true}).limit(10000);
+  const r=await sb.from('tests').select('id,student_id,class_id,passage_title,passage_text,teacher_marks,created_at,level_id,score,max_score,na,fluency,duration').in('class_id',sendClasses).order('created_at',{ascending:true}).limit(10000);
   if(r.error){msg('Could not load the tests.');return;}
-  tests=r.data.map(x=>({...x,level:titleToLevel.get(x.passage_title)||null}));
+  tests=r.data.map(x=>({...x,level:window.KB.levelOf(x)}));
   const lg=await sb.from('email_log').select('student_id,sent_at,mode,sent_to').eq('level_id',sendLevel).eq('status','Sent').order('sent_at',{ascending:true});
   logRows=lg.data||[];msg('');
   items=students.filter(s=>sendClasses.includes(s.class_id)).map(s=>{

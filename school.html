@@ -43,6 +43,8 @@ textarea{width:100%}
 .verse{direction:rtl;text-align:center;font:700 clamp(2.4rem,7vw,4rem)/1.9 'Frank Ruhl Libre','Times New Roman',serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;margin:6px 0}
 .verse .w{display:inline-block;white-space:nowrap;margin:0 .14em}
 .verse.list .w{margin:0 .5em}
+.verse.grid{display:grid;grid-template-columns:repeat(var(--cols),auto);justify-content:center;gap:.1em .9em}
+.verse.grid.letters{gap:.05em .55em}
 .verse .L{display:inline-block;position:relative;padding:.08em .02em;border-radius:.14em;cursor:pointer;line-height:1.35}
 .verse .L:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .verse .L.letter{background:var(--yel-bg);color:var(--yel)}
@@ -75,6 +77,7 @@ progress{width:min(100%,360px);accent-color:var(--accent)}
 #t-card.focus .verse{flex:1 1 auto;min-height:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;margin:2px 0;overflow:hidden;line-height:1.55}
 #t-card.focus .verse .w{margin:0 .18em}
 #t-card.focus .verse.list .w{margin:0 .4em}
+#t-card.focus .verse.grid{display:grid;align-content:center}
 #t-card.focus .rec-row{margin-top:2px}
 #t-card.focus #rec{width:64px;height:64px}
 #t-card.focus #t-full{display:none}
@@ -139,7 +142,7 @@ body.focus-lock{overflow:hidden}
     </div>
     <div class="row" id="t-darga-box" style="margin-top:10px">
       <div><label class="f" for="t-level">Darga</label><select id="t-level"></select></div>
-      <div><label class="f" for="t-count-sel">Number of words</label><div style="display:flex;gap:6px"><select id="t-count-sel"><option value="20" selected>20</option><option value="50">50</option><option value="custom">Custom…</option></select><input id="t-count" type="number" min="3" max="80" value="20" style="width:6em" hidden aria-label="Custom number of words"></div></div>
+      <div id="t-ver-box"><label class="f" for="t-ver">Sheet</label><select id="t-ver"></select></div>
     </div>
     <div class="row" id="t-passage-box" style="margin-top:10px" hidden>
       <div><label class="f" for="t-source">Passage</label><select id="t-source">
@@ -162,9 +165,9 @@ body.focus-lock{overflow:hidden}
     </ul>
     <div id="t-verse" class="verse" lang="he"></div>
     <div class="rec-row">
-      <button id="rec" type="button">Record</button><span id="timer"></span>
+      <button id="rec" type="button">Start</button><span id="timer"></span>
       <button class="btn" id="t-clear" type="button">Clear marks</button>
-      <button class="btn" id="t-new" type="button" hidden>New words</button>
+      <button class="btn" id="t-na" type="button" title="Save NA: he could not be tested on this darga">NA</button>
       <button class="btn primary" id="t-full" type="button">Full screen</button>
     </div>
     <audio id="t-play" controls hidden></audio>
@@ -172,6 +175,7 @@ body.focus-lock{overflow:hidden}
       <button class="btn primary" id="t-save" type="button" disabled>Save test</button>
       <button class="btn" id="t-next" type="button">Next student</button>
     </div>
+    <p id="t-result" style="text-align:center;font-weight:600;margin:8px 0 0"></p>
     <p class="muted" style="text-align:center" id="t-count-marks"></p>
   </div>
 </section>
@@ -214,7 +218,9 @@ body.focus-lock{overflow:hidden}
 </div>
 
 <script src="core.js?v=4"></script>
-<script src="levels.js"></script>
+<script src="levels.js?v=2"></script>
+<script src="dargas.js?v=1"></script>
+<script src="banks.js?v=1"></script>
 <script>
 // ===== School settings: fill these in from Supabase > Project Settings > API =====
 const SUPABASE_URL='https://jdbetusvkpewmockmbds.supabase.co';
@@ -260,7 +266,7 @@ const listToMarks=l=>new Set((l||[]).map(x=>`${x.w}:${x.c}:${x.type}`));
 function showView(view){for(const v of['setup','login','test','review','classes'])$('v-'+v).hidden=v!==view;
   document.querySelectorAll('#nav [data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));}
 async function start(){
-  addLevelOptions($('t-level'));
+  fillDargas();
   if(SUPABASE_URL.startsWith('YOUR')){showView('setup');return;}
   const AUTH_LINK=(location.hash.match(/type=(invite|recovery)/)||[])[1];   // came from an invitation or a reset email
   sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
@@ -289,8 +295,7 @@ $('forgot').onclick=async()=>{const email=$('email').value.trim();if(!email){msg
 $('signout').onclick=async()=>{await sb.auth.signOut();$('nav').hidden=true;showView('login');msg('Signed out.');};
 document.querySelectorAll('#nav [data-view]').forEach(b=>b.onclick=()=>{showView(b.dataset.view);msg('');
   if(b.dataset.view==='review')loadTests();if(b.dataset.view==='classes')drawClasses();});
-async function enter(){$('nav').hidden=false;msg('');await loadRoster();await window.applyRole?.();showView('test');await setupReading();
-  window.loadRealWords?.().then(()=>{if(isDarga()&&!blob&&!tMarks.size){newLevelWords();drawTest();}}).catch(()=>{});}
+async function enter(){$('nav').hidden=false;msg('');await loadRoster();await window.applyRole?.();await Promise.all([KB.load(sb),KB.loadCutoffs(sb)]);fillDargas();showView('test');await setupReading();}
 
 // ---- Sorting: classes in alef-beis order, students by last name ----
 const HEB_IDX={aleph:1,alef:1,alf:1,beis:2,bais:2,beys:2,bet:2,beth:2,beit:2,gimel:3,gimmel:3,gimel:3,gimmal:3,daled:4,dalet:4,daleth:4,dalled:4,hey:5,hei:5,hay:5,he:5,vav:6,vov:6,vuv:6,waw:6,zayin:7,ches:8,chet:8,tes:9,tet:9,yud:10,yod:10,kaf:11,chof:11,lamed:12,mem:13,nun:14,samech:15,ayin:16,pey:17,pei:17,tzadik:18,kuf:19,reish:20,shin:21,tav:22,taf:22};
@@ -317,7 +322,7 @@ $('t-class').onchange=()=>{fillStudents('t-class','t-student',false);refreshLock
 $('r-class').onchange=()=>fillStudents('r-class','r-student',true);
 
 // ===== Testing =====
-let tMarks=new Set(),blob=null,recorder=null,chunks=[],recStart=0,tick=null,saving=false;
+let tMarks=new Set(),blob=null,recorder=null,chunks=[],recStart=0,tick=null,saving=false,timing=false,readSecs=null;
 // ----- What the student reads: a darga word list or a passage -----
 let curText='',curTitle='';
 const isDarga=()=>$('t-type').value==='darga';
@@ -358,52 +363,64 @@ function buildPassage(){
   else{const sec=$('t-section').selectedOptions[0].text;curTitle=unitList.length>1?`Davening: ${sec} (lines ${part[0].ref}${n>1?'–'+part[n-1].ref:''})`:`Davening: ${sec}`;}
   $('t-level-info').textContent=$('t-source').value==='davening'?'Standard siddur text (same as Chabad for these sections), without trop.':'Chumash text with nikud, without trop.';
 }
+// ----- Darga sheets: the exact letters / words on the printed sheet (dargas.js + admin edits) -----
+let curSheet=null;
+function fillDargas(){const sel=$('t-level'),keep=sel.value;
+  sel.innerHTML=KB.list.map(d=>`<option value="${d.id}">${esc(d.title)}${d.counts?'':' (extra)'}</option>`).join('');
+  if(keep&&KB.byId(keep))sel.value=keep;fillVersions();}
+function fillVersions(){const d=KB.byId($('t-level').value),el=$('t-ver'),keep=+el.value||1;
+  el.innerHTML=d?d.versions.map((_,i)=>`<option value="${i+1}">Sheet ${i+1}</option>`).join(''):'';
+  el.value=String(Math.min(keep,d?.versions.length||1));$('t-ver-box').hidden=!d||d.versions.length<2;}
 function newLevelWords(){
-  const v=$('t-level').value,c=Math.max(3,Math.min(80,+$('t-count').value||20));
-  curText=makeLevelWords(v,c);curTitle=levelTitle(v);
-  const u=levelUniqueCount(v);$('t-level-info').textContent=levelInfo(v)+(u&&c>u?` · This darga has ${u} different words, so some repeat.`:'');
+  const s=KB.sheet($('t-level').value,+$('t-ver').value||1);curSheet=s;
+  curText=s?s.text:'';curTitle=s?KB.titleFor(s.level,s.version):'';
+  $('t-level-info').textContent=s?`${s.items.length} ${s.level.kind==='letters'?'letters':'words'}, the same as the printed sheet${s.level.fromApp?' (words made by the app until the real sheet is added)':''}.`:'';
 }
 async function setupReading(){
-  $('t-darga-box').hidden=!isDarga();$('t-passage-box').hidden=isDarga();$('t-new').hidden=!isDarga();
+  $('t-darga-box').hidden=!isDarga();$('t-passage-box').hidden=isDarga();$('t-na').hidden=!isDarga();
   $('t-verse').classList.toggle('list',isDarga());
-  if(isDarga()){$('t-custom-box').hidden=true;newLevelWords();}else await loadSource();
+  if(isDarga()){$('t-custom-box').hidden=true;newLevelWords();}else{curSheet=null;await loadSource();}
   tMarks.clear();drawTest();refreshLock();
 }
 $('t-type').onchange=setupReading;
 // ---- Darga lock: a student can only be tested up to the first darga he hasn't passed (admins are not limited) ----
-const PASS_SCORE=85;
-function scoreOf(t){let total=0;for(const w of splitWords(t.passage_text||''))total+=segments(w).length;if(!total)return 0;
-  return Math.round(100*(1-new Set((t.teacher_marks||[]).map(m=>m.w+':'+m.c)).size/total));}
 let lockSeq=0;
 async function refreshLock(){const sel=$('t-level'),sid=$('t-student').value,my=++lockSeq;
   for(const o of sel.options){o.disabled=false;o.textContent=o.textContent.replace(/^🔒 /,'');}
   if(window.IS_ADMIN||!sid||sid==='training')return;
-  const r=await sb.from('tests').select('passage_title,passage_text,teacher_marks,created_at').eq('student_id',sid).order('created_at');
+  const r=await sb.from('tests').select('passage_title,passage_text,teacher_marks,created_at,level_id,score,max_score,na').eq('student_id',sid).order('created_at');
   if(r.error||my!==lockSeq)return;
-  const latest={};for(const t of r.data)latest[t.passage_title]=t;
-  const L=window.KRIAH_LEVELS||[];let hold=L.length-1;
-  for(let i=0;i<L.length;i++){const t=latest[levelTitle('lvl-'+L[i].id)];if(!t||scoreOf(t)<PASS_SCORE){hold=i;break;}}
-  [...sel.options].forEach((o,i)=>{if(i>hold){o.disabled=true;o.textContent='🔒 '+o.textContent;}});
-  if(sel.selectedIndex>hold){sel.selectedIndex=hold;if(isDarga()){newLevelWords();tMarks.clear();drawTest();}}
-  if(isDarga()&&sel.selectedIndex===hold)$('t-level-info').textContent=levelInfo(sel.value)+' · Later dargas unlock when this one is passed.';}
-$('t-level').onchange=()=>{newLevelWords();tMarks.clear();drawTest();};
-$('t-count').onchange=()=>{newLevelWords();tMarks.clear();drawTest();};
-$('t-count-sel').onchange=()=>{const v=$('t-count-sel').value,custom=v==='custom';$('t-count').hidden=!custom;
-  if(custom){$('t-count').focus();return;}$('t-count').value=v;$('t-count').onchange();};
+  const latest={};for(const t of r.data){const l=KB.levelOf(t);if(l)latest[l.id]=t;}
+  const holdId=KB.SEQUENCE[KB.currentIndex(id=>latest[id])]?.id;if(!holdId)return;
+  const hold=KB.list.findIndex(d=>d.id===holdId);
+  [...sel.options].forEach((o,i)=>{if(i>hold&&KB.list[i]?.counts){o.disabled=true;o.textContent='🔒 '+o.textContent;}});
+  if(sel.options[sel.selectedIndex]?.disabled){sel.selectedIndex=hold;fillVersions();if(isDarga()){newLevelWords();tMarks.clear();drawTest();}}
+  if(isDarga()&&sel.selectedIndex===hold)$('t-level-info').textContent+=' Later dargas unlock when this one is passed.';}
+$('t-level').onchange=()=>{fillVersions();newLevelWords();tMarks.clear();drawTest();};
+$('t-ver').onchange=()=>{newLevelWords();tMarks.clear();drawTest();};
 $('t-source').onchange=async()=>{await loadSource();tMarks.clear();drawTest();};
 $('t-section').onchange=async()=>{$('t-len').value=99;await loadSource();tMarks.clear();drawTest();};
 $('t-start').onchange=$('t-len').onchange=()=>{buildPassage();tMarks.clear();drawTest();};
-$('t-new').onclick=()=>{newLevelWords();tMarks.clear();drawTest();};
+// A sheet laid out like the paper: shrink the letters until a whole row fits the width.
+function fitGrid(v){if(!v.classList.contains('grid')||v.clientWidth<60)return;
+  let lo=14,hi=64;for(let i=0;i<10;i++){const mid=(lo+hi)/2;v.style.fontSize=mid+'px';if(v.scrollWidth<=v.clientWidth+1)lo=mid;else hi=mid;}
+  v.style.fontSize=Math.floor(lo)+'px';}
 // In full screen, make the letters as big as possible while the whole reading still fits.
-function fitVerse(){const v=$('t-verse');if(!$('t-card').classList.contains('focus')){v.style.fontSize='';return;}
+function fitVerse(){const v=$('t-verse');if(!$('t-card').classList.contains('focus')){v.style.fontSize='';fitGrid(v);return;}
   if(v.clientHeight<60||v.clientWidth<60){clearTimeout(fitVerse.t);fitVerse.t=setTimeout(fitVerse,500);return;}
   let lo=16,hi=420;for(let i=0;i<15;i++){const mid=(lo+hi)/2;v.style.fontSize=mid+'px';if(v.scrollHeight<=v.clientHeight+1&&v.scrollWidth<=v.clientWidth+1)lo=mid;else hi=mid;}
   v.style.fontSize=Math.floor(lo)+'px';}
 addEventListener('resize',()=>fitVerse());document.addEventListener('visibilitychange',()=>fitVerse());addEventListener('orientationchange',()=>setTimeout(fitVerse,300));
-function drawTest(){drawVerse($('t-verse'),passageText(),tMarks);updateSave();fitVerse();
+function drawTest(){const v=$('t-verse'),grid=isDarga()&&curSheet;
+  drawVerse(v,passageText(),tMarks);v.classList.toggle('grid',!!grid);v.classList.toggle('letters',!!grid&&curSheet.level.kind==='letters');
+  if(grid)v.style.setProperty('--cols',curSheet.cols);updateSave();showResult();fitVerse();
   if($('t-card').classList.contains('focus'))$('t-focus-title').textContent=`${$('t-student').selectedOptions[0]?.text||''} · ${passageTitle()}`;
   $('t-count-marks').textContent=tMarks.size?`${tMarks.size} mark${tMarks.size>1?'s':''}`:'No mistakes marked';}
-function updateSave(){$('t-save').disabled=saving||!blob||!$('t-student').value||!passageText();}
+// Score (items read with no mistake) and fluency (items on the sheet ÷ reading time × 60), as in the old sheet
+function showResult(){const el=$('t-result');if(!isDarga()||!curSheet){el.textContent='';return;}
+  const r=KB.liveResult(curText,tMarks,readSecs),unit=curSheet.level.kind==='letters'?'letters':'words';
+  el.textContent=`Score ${r.correct}/${r.total}`+(r.fluency!=null?` · ${r.fluency} ${unit} a minute`:'')+(readSecs?` · read in ${fmtTime(readSecs)}`:'');}
+function updateSave(){$('t-save').disabled=saving||timing||!readSecs||(!!recorder&&!blob)||!$('t-student').value||!passageText();}
 enableMarking($('t-verse'),()=>tMarks,drawTest);
 $('t-custom').oninput=()=>{tMarks.clear();drawTest();};
 // Full-screen testing: bigger letters, easier to tap.
@@ -416,31 +433,53 @@ $('t-exit').onclick=()=>setFocus(false);
 for(const ev of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(ev,()=>{if(!(document.fullscreenElement||document.webkitFullscreenElement)&&$('t-card').classList.contains('focus'))setFocus(false);});
 $('t-student').onchange=()=>{updateSave();refreshLock();};
 $('t-clear').onclick=()=>{tMarks.clear();drawTest();};
+// One button: Start = timer + recording together; Stop = both stop and the score and fluency are worked out.
+// If the microphone is blocked, the timer still runs and the test is saved without a recording.
 $('rec').onclick=async()=>{
-  if(recorder&&recorder.state==='recording'){recorder.stop();return;}
-  try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
-    chunks=[];recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-    recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());clearInterval(tick);$('rec').classList.remove('on');$('rec').textContent='Record again';
-      blob=new Blob(chunks,{type:recorder.mimeType});blob.duration=(Date.now()-recStart)/1000;$('t-play').src=URL.createObjectURL(blob);$('t-play').hidden=false;updateSave();msg(`Reading time: ${fmtTime(blob.duration)}. Check the marks, then Save test.`);};
-    recorder.start();recStart=Date.now();$('rec').classList.add('on');$('rec').textContent='Stop';blob=null;updateSave();
-    tick=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('timer').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;},250);
-    msg('Recording… mark mistakes as the student reads.');
-  }catch{msg('The microphone is blocked. Allow it in the browser settings.');}
+  if(timing){stopTiming();return;}
+  readSecs=null;blob=null;recorder=null;$('t-play').hidden=true;
+  let stream=null;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});}catch{stream=null;}
+  timing=true;recStart=Date.now();$('rec').classList.add('on');$('rec').textContent='Stop';updateSave();showResult();
+  tick=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('timer').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;},250);
+  if(stream){chunks=[];const rec=new MediaRecorder(stream);recorder=rec;rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+    rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());if(recorder!==rec)return;
+      blob=new Blob(chunks,{type:rec.mimeType});blob.duration=readSecs;$('t-play').src=URL.createObjectURL(blob);$('t-play').hidden=false;updateSave();};
+    rec.start();msg('Recording… mark mistakes as he reads, and press Stop when he finishes.');}
+  else msg('The microphone is blocked, so only the timer is running. Mark mistakes as he reads, and press Stop when he finishes.');
 };
+function stopTiming(){timing=false;readSecs=Math.max(1,(Date.now()-recStart)/1000);clearInterval(tick);
+  $('rec').classList.remove('on');$('rec').textContent='Start again';
+  if(recorder&&recorder.state==='recording')recorder.stop();
+  showResult();updateSave();msg(`Reading time: ${fmtTime(readSecs)}. Check the marks, then Save test.`);}
 $('t-save').onclick=async()=>{
-  if(!blob)return;saving=true;updateSave();msg('Saving…');
-  try{const id=crypto.randomUUID(),ext=/mp4|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':'webm',path=`${id}.${ext}`;
-    const up=await sb.storage.from('recordings').upload(path,blob,{contentType:blob.type||'audio/webm'});if(up.error)throw up.error;
+  if(!readSecs||timing)return;saving=true;updateSave();msg('Saving…');
+  try{const id=crypto.randomUUID();let path=null;
+    if(blob){const ext=/mp4|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':'webm';path=`${id}.${ext}`;
+      const up=await sb.storage.from('recordings').upload(path,blob,{contentType:blob.type||'audio/webm'});if(up.error)throw up.error;}
     const{data:u}=await sb.auth.getUser();
     const training=$('t-student').value==='training';
-    const ins=await sb.from('tests').insert({id,student_id:training?null:$('t-student').value,class_id:training?null:$('t-class').value,teacher_email:u.user?.email,
-      passage_title:passageTitle(),passage_text:passageText(),audio_path:path,audio_type:blob.type,duration:blob.duration,teacher_marks:marksToList(tMarks)});
+    const row={id,student_id:training?null:$('t-student').value,class_id:training?null:$('t-class').value,teacher_email:u.user?.email,
+      passage_title:passageTitle(),passage_text:passageText(),audio_path:path,audio_type:blob?.type||null,duration:readSecs,teacher_marks:marksToList(tMarks)};
+    if(isDarga()&&curSheet){const r=KB.liveResult(curText,tMarks,readSecs);
+      Object.assign(row,{level_id:curSheet.level.id,bank_version:curSheet.version,score:r.correct,max_score:r.total,fluency:r.fluency});}
+    const ins=await sb.from('tests').insert(row);
     if(ins.error)throw ins.error;
-    msg(training?'Saved ✓ training recording':`Saved ✓ ${$('t-student').selectedOptions[0].text}`);nextStudent();
+    msg(training?'Saved ✓ training test':`Saved ✓ ${$('t-student').selectedOptions[0].text}`);nextStudent();
   }catch(e){console.error(e);msg('Could not save. Check the internet connection and try again.');}
   finally{saving=false;updateSave();}
 };
-function nextStudent(){tMarks.clear();blob=null;$('t-play').hidden=true;$('timer').textContent='';$('rec').textContent='Record';
+// NA = he could not be tested on this darga (counts as "not tested" for colors, like the old sheet)
+$('t-na').onclick=async()=>{const sid=$('t-student').value;
+  if(!isDarga()||!curSheet||!sid||sid==='training'){msg('Pick a boy and a darga first.');return;}
+  if(!confirm(`Save NA for ${$('t-student').selectedOptions[0].text} on ${curTitle}? (He could not be tested.)`))return;
+  const{data:u}=await sb.auth.getUser();
+  const ins=await sb.from('tests').insert({student_id:sid,class_id:$('t-class').value,teacher_email:u.user?.email,passage_title:curTitle,passage_text:curText,
+    teacher_marks:[],level_id:curSheet.level.id,bank_version:curSheet.version,max_score:curSheet.items.length,na:true});
+  if(ins.error){console.error(ins.error);msg('Could not save NA. Check the internet connection and try again.');return;}
+  msg(`Saved NA ✓ ${$('t-student').selectedOptions[0].text}`);nextStudent();};
+function nextStudent(){if(recorder&&recorder.state==='recording'){const r=recorder;recorder=null;r.stop();}
+  clearInterval(tick);timing=false;readSecs=null;recorder=null;
+  tMarks.clear();blob=null;$('t-play').hidden=true;$('timer').textContent='';$('rec').classList.remove('on');$('rec').textContent='Start';
   const el=$('t-student');if(el.value!=='training'&&el.selectedIndex<el.options.length-1)el.selectedIndex++;if(isDarga())newLevelWords();drawTest();refreshLock();}
 $('t-next').onclick=()=>{nextStudent();msg('');};
 
@@ -471,7 +510,7 @@ $('c-import').onclick=async()=>{
 // ===== Review =====
 let tests=[],current=null,rMarks=new Set();
 async function loadTests(){
-  let q=sb.from('tests').select('*').order('created_at',{ascending:false}).limit(500);
+  let q=sb.from('tests').select('*').not('audio_path','is',null).order('created_at',{ascending:false}).limit(500);   // only tests with a recording
   if($('r-student').value==='training')q=q.is('student_id',null);
   else{if($('r-class').value)q=q.eq('class_id',$('r-class').value);if($('r-student').value)q=q.eq('student_id',$('r-student').value);}
   const r=await q;if(r.error){msg('Could not load tests.');return;}tests=r.data;
@@ -497,7 +536,7 @@ $('r-table').onclick=async e=>{const db=e.target.closest('[data-rdel]');
   const tr=e.target.closest('tr[data-id]');if(!tr)return;current=tests.find(t=>t.id===tr.dataset.id);
   rMarks=listToMarks(current.teacher_marks);$('r-detail').hidden=false;
   $('r-title').textContent=`${current.student_id?(students.find(s=>s.id===current.student_id)?.name||''):'★ Training'} · ${current.passage_title} · ${new Date(current.created_at).toLocaleDateString()} · ⏱ ${fmtTime(current.duration)}`;
-  const u=await sb.storage.from('recordings').createSignedUrl(current.audio_path,3600);$('r-play').src=u.data?.signedUrl||'';
+  const u=current.audio_path?await sb.storage.from('recordings').createSignedUrl(current.audio_path,3600):{};$('r-play').src=u.data?.signedUrl||'';
   drawReview();$('r-detail').scrollIntoView({behavior:'smooth'});};
 function drawReview(){const ai=$('r-showai').checked&&current.ai_marks?listToMarks(current.ai_marks):null;
   drawVerse($('r-verse'),current.passage_text,rMarks,ai);
@@ -512,7 +551,7 @@ $('r-resetai').onclick=async()=>{if(!current||!confirm('Remove the AI marks for 
 $('r-save').onclick=async()=>{const r=await sb.from('tests').update({teacher_marks:marksToList(rMarks)}).eq('id',current.id);
   msg(r.error?'Could not save changes.':'Teacher marks updated ✓');if(!r.error){current.teacher_marks=marksToList(rMarks);loadTests();}};
 $('r-del').onclick=async()=>{if(!confirm('Delete this test and its recording? This cannot be undone.'))return;
-  await sb.storage.from('recordings').remove([current.audio_path]);await sb.from('tests').delete().eq('id',current.id);
+  if(current.audio_path)await sb.storage.from('recordings').remove([current.audio_path]);await sb.from('tests').delete().eq('id',current.id);
   $('r-detail').hidden=true;msg('Deleted.');loadTests();};
 
 // ===== Hidden AI check (runs on the reviewer's computer) =====
@@ -540,7 +579,7 @@ async function inference(session,samples){const stride=320,block=16000*8,overlap
   const data=new Float32Array(size);let o=0;for(const c of chunks){data.set(c,o);o+=c.length;}return{data,dims:[size/width,width]};}
 // Runs the AI on one saved test and stores its marks (also used by the AI Progress tab).
 async function aiCheckTest(session,t){
-  const dl=await sb.storage.from('recordings').download(t.audio_path);if(dl.error)return false;
+  if(!t.audio_path)return false;const dl=await sb.storage.from('recordings').download(t.audio_path);if(dl.error)return false;
   const out=await inference(session,await toSamples(dl.data));
   const lesson=buildLesson(t.passage_text,t.pronunciation||'chabad',true);
   const r=review(out,vocabInfo,lesson,'normal',{});
@@ -563,10 +602,11 @@ $('r-ai').onclick=async()=>{
 
 start();
 </script>
-<script src="reports.js"></script>
+<script src="reports.js?v=2"></script>
 <script src="teachers.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="progress.js?v=2"></script>
-<script src="emails.js?v=1"></script>
+<script src="emails.js?v=2"></script>
+<script src="wordlists.js?v=1"></script>
 </body>
 </html>
