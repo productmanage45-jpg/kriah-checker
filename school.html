@@ -167,7 +167,7 @@ body.focus-lock{overflow:hidden}
     <div class="rec-row">
       <button id="rec" type="button">Start</button><span id="timer"></span>
       <button class="btn" id="t-clear" type="button">Clear marks</button>
-      <button class="btn" id="t-na" type="button" title="Save NA: he could not be tested on this darga">NA</button>
+      <button class="btn" id="t-na" type="button" title="Save NA: he has not been tested on this darga yet">NA</button>
       <button class="btn primary" id="t-full" type="button">Full screen</button>
     </div>
     <audio id="t-play" controls hidden></audio>
@@ -302,8 +302,13 @@ const HEB_IDX={aleph:1,alef:1,alf:1,beis:2,bais:2,beys:2,bet:2,beth:2,beit:2,gim
 function classKey(n){let idx=99;const rest=[];for(const p of String(n).trim().split(/\s+/)){const k=HEB_IDX[p.toLowerCase()];if(k&&idx===99)idx=k;else rest.push(p);}return[rest.join(' ').toLowerCase(),idx,String(n).toLowerCase()];}
 const cmpClass=(a,b)=>{const x=classKey(a.name),y=classKey(b.name);return x[0].localeCompare(y[0],undefined,{numeric:true})||x[1]-y[1]||x[2].localeCompare(y[2]);};
 function splitName(n){const p=String(n||'').trim().split(/\s+/);return p.length>1?{last:p[p.length-1],first:p.slice(0,-1).join(' ')}:{last:p[0]||'',first:''};}
-const studentLabel=s=>{const{last,first}=splitName(s?.name);return first?`${last}, ${first}`:last;};
-const cmpStudent=(a,b)=>{const x=splitName(a.name),y=splitName(b.name);return x.last.localeCompare(y.last)||x.first.localeCompare(y.first);};
+// Teachers see each boy's Hebrew name, spelled as on the old marking sheet (first_he / last_he).
+// The English name (students.name) and the System Id stay behind the scenes.
+const studentLabel=s=>{if(s?.last_he||s?.first_he)return `${s.first_he||''} ${s.last_he||''}`.trim();
+  const{last,first}=splitName(s?.name);return first?`${last}, ${first}`:last;};
+const cmpStudent=(a,b)=>{if((a.last_he||a.first_he)&&(b.last_he||b.first_he))
+    return (a.last_he||'').localeCompare(b.last_he||'','he')||(a.first_he||'').localeCompare(b.first_he||'','he');
+  const x=splitName(a.name),y=splitName(b.name);return x.last.localeCompare(y.last)||x.first.localeCompare(y.first);};
 // Reading time, e.g. 1:05
 const fmtTime=s=>{if(s==null||!isFinite(s))return '—';const t=Math.round(s);return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;};
 async function loadRoster(){
@@ -468,10 +473,10 @@ $('t-save').onclick=async()=>{
   }catch(e){console.error(e);msg('Could not save. Check the internet connection and try again.');}
   finally{saving=false;updateSave();}
 };
-// NA = he could not be tested on this darga (counts as "not tested" for colors, like the old sheet)
+// NA = he has not been tested on this darga yet (counts as "not tested" for colors, like the old sheet)
 $('t-na').onclick=async()=>{const sid=$('t-student').value;
   if(!isDarga()||!curSheet||!sid||sid==='training'){msg('Pick a boy and a darga first.');return;}
-  if(!confirm(`Save NA for ${$('t-student').selectedOptions[0].text} on ${curTitle}? (He could not be tested.)`))return;
+  if(!confirm(`Save NA for ${$('t-student').selectedOptions[0].text} on ${curTitle}? (He has not been tested on it yet.)`))return;
   const{data:u}=await sb.auth.getUser();
   const ins=await sb.from('tests').insert({student_id:sid,class_id:$('t-class').value,teacher_email:u.user?.email,passage_title:curTitle,passage_text:curText,
     teacher_marks:[],level_id:curSheet.level.id,bank_version:curSheet.version,max_score:curSheet.items.length,na:true});
@@ -486,9 +491,9 @@ $('t-next').onclick=()=>{nextStudent();msg('');};
 // ===== Classes =====
 async function drawClasses(){await loadRoster();
   $('c-table').innerHTML='<tr><th>Class</th><th>Students</th></tr>'+classes.map(c=>{const list=students.filter(s=>s.class_id===c.id);
-    return `<tr><td><b>${esc(c.name)}</b></td><td>${list.map(s=>`${esc(studentLabel(s))} <span class="muted">${s.parent_email?esc(s.parent_email):'no parent email'}</span> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-email="${s.id}" type="button">email</button> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-rm="${s.id}" type="button">remove</button>`).join('<br>')||'—'}</td></tr>`;}).join('');}
+    return `<tr><td><b>${esc(c.name)}</b></td><td>${list.map(s=>`<bdi>${esc(studentLabel(s))}</bdi> <span class="muted">${s.parent_email?esc(s.parent_email):'no parent email'}</span> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-email="${s.id}" type="button">email</button> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-rm="${s.id}" type="button">remove</button>`).join('<br>')||'—'}</td></tr>`;}).join('');}
 $('c-table').addEventListener('click',async e=>{const id=e.target.dataset.email;if(!id)return;const st=students.find(x=>x.id===id);
-  const v=prompt(`Parent email for ${st.name} (leave empty to remove):`,st.parent_email||'');if(v===null)return;
+  const v=prompt(`Parent email for ${studentLabel(st)} (leave empty to remove):`,st.parent_email||'');if(v===null)return;
   const r=await sb.from('students').update({parent_email:v.trim()||null}).eq('id',id);
   msg(r.error?'Could not save the email. Run the database update (update-parents.sql) first.':'Parent email saved ✓');drawClasses();});
 $('c-table').onclick=async e=>{const id=e.target.dataset.rm;if(!id)return;if(!confirm('Remove this student from the list? Saved tests stay.'))return;
@@ -535,7 +540,7 @@ $('r-table').onclick=async e=>{const db=e.target.closest('[data-rdel]');
     msg(r.error?'Could not delete the test.':'Test deleted ✓');if(current?.id===t.id)$('r-detail').hidden=true;loadTests();return;}
   const tr=e.target.closest('tr[data-id]');if(!tr)return;current=tests.find(t=>t.id===tr.dataset.id);
   rMarks=listToMarks(current.teacher_marks);$('r-detail').hidden=false;
-  $('r-title').textContent=`${current.student_id?(students.find(s=>s.id===current.student_id)?.name||''):'★ Training'} · ${current.passage_title} · ${new Date(current.created_at).toLocaleDateString()} · ⏱ ${fmtTime(current.duration)}`;
+  $('r-title').textContent=`${current.student_id?studentLabel(students.find(s=>s.id===current.student_id)):'★ Training'} · ${current.passage_title} · ${new Date(current.created_at).toLocaleDateString()} · ⏱ ${fmtTime(current.duration)}`;
   const u=current.audio_path?await sb.storage.from('recordings').createSignedUrl(current.audio_path,3600):{};$('r-play').src=u.data?.signedUrl||'';
   drawReview();$('r-detail').scrollIntoView({behavior:'smooth'});};
 function drawReview(){const ai=$('r-showai').checked&&current.ai_marks?listToMarks(current.ai_marks):null;
@@ -602,11 +607,11 @@ $('r-ai').onclick=async()=>{
 
 start();
 </script>
-<script src="reports.js?v=4"></script>
+<script src="reports.js?v=8"></script>
 <script src="teachers.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="progress.js?v=2"></script>
-<script src="emails.js?v=3"></script>
+<script src="emails.js?v=5"></script>
 <script src="wordlists.js?v=1"></script>
 </body>
 </html>

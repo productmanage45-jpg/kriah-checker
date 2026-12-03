@@ -32,19 +32,28 @@ const css=document.createElement('style');css.textContent=`
 .rp-grid{table-layout:fixed;border-collapse:collapse;width:max-content}
 .rp-grid td,.rp-grid th{text-align:center;padding:2px;height:44px;font-size:.82rem;width:54px;border-bottom:1px solid var(--line)}
 .rp-grid th{height:44px;vertical-align:bottom;padding-bottom:6px}
-.rp-grid td:first-child,.rp-grid th:first-child{text-align:left;white-space:nowrap;width:210px;padding-left:8px;position:sticky;left:0;background:var(--card);z-index:1}
+.rp-grid td:first-child,.rp-grid th:first-child{text-align:start;white-space:nowrap;width:210px;padding-inline-start:8px;position:sticky;inset-inline-start:0;background:var(--card);z-index:1}
 .rp-grid td:nth-child(2),.rp-grid th:nth-child(2){width:64px;font-weight:600}
 .rp-grid td:last-child,.rp-grid th:last-child{width:100px;white-space:nowrap}
+.rp-grid td:first-child b{font-family:'Frank Ruhl Libre',serif;font-size:1.05rem}
 .rp-grid tr.click:hover td{background:color-mix(in srgb,var(--accent) 7%,var(--card))}
 .rp-grid .sofi{font-size:.72rem}
 .rp-cell{display:block;border-radius:6px;padding:3px 0;line-height:1.15;font-weight:600;margin:0 1px;white-space:nowrap}
+.rp-cell{direction:ltr;unicode-bidi:isolate}
 .rp-cell small{display:block;font-weight:400;font-size:.7rem;opacity:.85}
 .rp-g{background:var(--good-bg);color:var(--good)}.rp-y{background:var(--yel-bg);color:var(--yel)}.rp-r{background:var(--miss-bg);color:var(--miss)}
 .rp-o{background:#fde4c8;color:#9a4d06}.rp-a{background:color-mix(in srgb,var(--soft) 13%,transparent);color:var(--soft)}
 @media (prefers-color-scheme:dark){.rp-o{background:#4a3018;color:#f5b77a}}
-.rp-dargas td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.rp-dargas th{text-align:start}.rp-dargas tr.rp-open td:not(:first-child),.rp-dargas tr:not(.rp-slot) td:not(:first-child){direction:ltr;unicode-bidi:isolate;text-align:right}.rp-dargas td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
 .rp-dargas tr.rp-older td{color:var(--soft);font-size:.9rem;border-bottom-style:dashed}
-.rp-dargas tr.rp-first td{border-top:2px solid var(--line)}
+.rp-dargas tr.rp-open{cursor:pointer}.rp-dargas tr.rp-open:hover td,.rp-dargas tr.rp-open.on td{background:color-mix(in srgb,var(--accent) 7%,var(--card))}
+.rp-arrow{display:inline-block;width:1em;color:var(--soft);transition:transform .15s}.rp-dargas tr.on .rp-arrow{transform:rotate(-90deg)}
+.rp-dargas td.rp-detail{white-space:normal;padding:12px 16px 16px;background:color-mix(in srgb,var(--accent) 3%,var(--card));border-bottom:2px solid var(--line)}
+.rp-dhead{font-weight:600}.rp-dsec{margin:12px 0 4px}
+.rp-lchips{display:flex;flex-direction:row-reverse;justify-content:flex-end;flex-wrap:wrap-reverse;gap:6px;margin-top:6px}.rp-lchips span{font:700 1.4rem/1.3 'Frank Ruhl Libre',serif;border:1px solid var(--line);border-radius:8px;padding:2px 10px;background:var(--card)}
+.rp-tries{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rp-other summary{cursor:pointer;margin:14px 0 6px;font-weight:600}
+@media print{.rp-arrow{display:none}}
 .rp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .rp-big{font-size:1.25rem;font-weight:600;margin:4px 0}
 .rp-bar{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0}.rp-bar i{display:block;height:100%;background:var(--good)}
@@ -75,7 +84,7 @@ sec.innerHTML=`<div class="card no-print"><div class="row">
       Orange = NA. Gray = counted as passed (darga <bdi>א</bdi> and darga <bdi>ב</bdi>, for everyone) or skipped (darga <bdi>ה</bdi>). For <bdi>א</bdi> and <bdi>ב</bdi> the box shows the Correct LPM over the LPM.
       Point at a box for the date, errors and letters missed. Click a student for the report card.</p></div>
   <div class="card scroll no-print" id="rp-bulk" hidden></div>
-  <div class="card scroll no-print" id="rp-overview"></div>
+  <div class="card scroll no-print" id="rp-overview" dir="rtl"></div>
   <div class="card" id="rp-card" hidden></div>`;
 $('v-classes').after(sec);
 
@@ -119,7 +128,7 @@ function tipOf(t){if(!t)return '';const p=[fmtDate(t.created_at)];
   if(isLpm(t)){if(t.fluency!=null)p.push(`LPM ${rnd(t.fluency)}`);if(t.raw_score!=null)p.push(`Correct LPM ${t.raw_score}`);}
   else if(t.fluency!=null&&!t.na)p.push(`Fluency ${rnd(t.fluency)}/min`);
   if(t.errors!=null)p.push(`${t.errors} error${t.errors===1?'':'s'}`);if(t.letters_missed)p.push(`Missed: ${t.letters_missed}`);
-  if(t.source==='old-sheet')p.push('from the old sheet');return p.join(' · ');}
+  if(t.source==='old-sheet')p.push('from the old system');return p.join(' · ');}
 function cellOf(l,t,passed){const c=colorFor(l,t,passed);
   if(!t)return c==='a'?(ASSUMED.includes(l.id)?'<span class="rp-cell rp-a" title="Everyone counts as passed">✓<small>passed</small></span>'
     :`<span class="rp-cell rp-a" title="Skipped (passes with ד)">skipped</span>`):'';
@@ -128,31 +137,66 @@ function cellOf(l,t,passed){const c=colorFor(l,t,passed);
 
 function drawOverview(){
   const kids=students.filter(s=>s.class_id===cls);
-  const head=`<tr><th>Student</th><th>Now on</th>${GRID.map(l=>`<th title="${esc(l.title)}" dir="rtl"${l.num?' class="rp-he"':' class="sofi"'}>${esc(l.n)}</th>`).join('')}<th>Last test</th></tr>`;
+  // Only dargas someone in this class has marks on (plus א / ב, and ה once ד is in), so the grid stays short
+  const ids=new Set(kids.length?tests.filter(t=>hasMark(t)&&kids.some(k=>k.id===t.student_id)).map(t=>t.level.id):[]);
+  const COLS=GRID.filter(l=>ASSUMED.includes(l.id)||ids.has(l.id)||(FOLLOWS[l.id]&&ids.has(FOLLOWS[l.id])));
+  const head=`<tr><th>Student</th><th>Now on</th>${COLS.map(l=>`<th title="${esc(l.title)}" dir="rtl"${l.num?' class="rp-he"':' class="sofi"'}>${esc(l.n)}</th>`).join('')}<th>Last test</th></tr>`;
   const rows=kids.map(s=>{const mine=tests.filter(t=>t.student_id===s.id),by=latestByLevel(mine),passed=passedFn(by),h=KB.SEQUENCE.find(l=>!passed(l.id));
     const last=mine[mine.length-1];
     return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${h?`<span class="rp-he" dir="rtl">${esc(h.n)}</span>`:'✓ all'}</td>`+
-      GRID.map(l=>`<td>${cellOf(l,by.get(l.id),passed)}</td>`).join('')+
+      COLS.map(l=>`<td>${cellOf(l,by.get(l.id),passed)}</td>`).join('')+
       `<td>${last?fmtDate(last.created_at):'—'}</td></tr>`;}).join('');
-  $('rp-overview').innerHTML=kids.length?`<table class="rp-grid">${head}${rows}</table>`:'<p>No students in this class.</p>';
+  $('rp-overview').innerHTML=kids.length?`<table class="rp-grid" dir="rtl">${head}${rows}</table>`:'<p>No students in this class.</p>';
 }
 $('rp-overview').onclick=e=>{const tr=e.target.closest('tr[data-sid]');if(tr)drawCard(tr.dataset.sid);};
 
-// Report card table: one block per darga, latest test first, earlier tries under it (like the old class page)
+// Report card table: one short row per darga (his latest test). Click a row to open everything about that test underneath.
+const correctOf=t=>t.na?'NA':isLpm(t)?(t.raw_score!=null?`${t.raw_score} <span class="muted">correct LPM</span>`:''):esc(markOf(t));
+const fluOf=t=>!t.na&&t.fluency!=null?`${rnd(t.fluency)} <span class="muted">${isLpm(t)?'LPM':'/min'}</span>`:'';
 function dargaTable(mine,passed){
   const name=l=>`<b class="rp-he" dir="rtl">${esc(l.title)}</b>`;
   const out=[];
-  for(const l of GRID){const list=mine.filter(t=>t.level?.id===l.id&&hasMark(t)).reverse();
+  for(const l of GRID){const list=mine.filter(t=>t.level?.id===l.id&&hasMark(t));
     if(!list.length){const c=colorFor(l,null,passed);
-      if(c==='a')out.push(`<tr class="rp-first"><td>${name(l)}</td><td><span class="rp-chip rp-a">${ASSUMED.includes(l.id)?'Counted as passed':'Skipped'}</span></td><td></td><td></td><td></td><td></td><td></td></tr>`);
+      if(c==='a')out.push(`<tr><td><span class="rp-arrow"></span> ${name(l)}</td><td><span class="rp-chip rp-a">${ASSUMED.includes(l.id)?'Counted as passed':'Skipped'}</span></td><td></td><td></td><td></td><td></td></tr>`);
       continue;}
-    list.forEach((t,i)=>{const c=colorFor(l,t,passed);
-      out.push(`<tr class="${i?'rp-older':'rp-first'}"><td>${i?'<span class="muted">earlier</span>':name(l)}</td>
-        <td><span class="rp-chip rp-${c}">${LABEL[c]}</span></td>
-        <td>${t.na?'NA':isLpm(t)?(t.raw_score!=null?`${t.raw_score} <span class="muted">correct LPM</span>`:''):esc(markOf(t))}</td>
-        <td>${!t.na&&t.fluency!=null?`${rnd(t.fluency)} <span class="muted">${isLpm(t)?'LPM':'/min'}</span>`:''}</td>
-        <td>${t.errors??''}</td><td class="rp-he" dir="rtl">${esc(t.letters_missed||'')}</td><td>${fmtDate(t.created_at)}</td></tr>`);});}
+    const t=list[list.length-1],c=colorFor(l,t,passed);
+    out.push(`<tr class="rp-open" data-open="${t.id}" data-slot="${l.id}"><td><span class="rp-arrow">◂</span> ${name(l)}${list.length>1?` <span class="muted">· ${list.length} tries</span>`:''}</td>
+      <td><span class="rp-chip rp-${c}">${LABEL[c]}</span></td><td>${correctOf(t)}</td><td>${fluOf(t)}</td><td>${t.errors??''}</td><td>${fmtDate(t.created_at)}</td></tr>
+      <tr class="rp-slot" id="slot-${l.id}" hidden><td colspan="6" class="rp-detail rp-ws" dir="ltr"></td></tr>`);}
   return out.join('');}
+// Readings that aren't a darga test (older practice passages)
+function otherTable(mine){const list=mine.filter(t=>!t.level).reverse();if(!list.length)return '';
+  return `<details class="rp-other"><summary>Other readings (${list.length})</summary><div class="scroll"><table class="rp-dargas" dir="rtl">${list.map(t=>
+    `<tr class="rp-open" data-open="${t.id}" data-slot="o${t.id}"><td><span class="rp-arrow">◂</span> <span class="rp-he" dir="rtl">${esc(t.passage_title||'')}</span></td><td>${t.score!=null?t.score+'%':''}</td><td>${fmtDate(t.created_at)}</td></tr>
+     <tr class="rp-slot" id="slot-o${t.id}" hidden><td colspan="3" class="rp-detail rp-ws" dir="ltr"></td></tr>`).join('')}</table></div></details>`;}
+// Everything about one test
+function detailHtml(t,others){
+  const d=mistakeDetails(t),marked=(t.teacher_marks||[]).length,hasText=!!(t.passage_text||'').trim();
+  const lm=(t.letters_missed||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const facts=[fmtDate(t.created_at)];
+  if(t.duration)facts.push('⏱ '+readTime(t));
+  if(isLpm(t)){if(t.fluency!=null)facts.push(`LPM ${rnd(t.fluency)}`);if(t.raw_score!=null)facts.push(`Correct LPM ${t.raw_score}`);}
+  else if(!t.na&&markOf(t)){facts.push(`Correct ${markOf(t)}`);if(t.fluency!=null&&!t.duration)facts.push(`${rnd(t.fluency)}/min`);}
+  if(t.errors!=null)facts.push(`${t.errors} error${t.errors===1?'':'s'}`);
+  if(t.source==='old-sheet')facts.push('from the old system');
+  return `<div class="rp-dhead">${facts.map(esc).join(' · ')}</div>
+    ${t.na?'<p style="margin:6px 0">Marked NA: he has not been tested on this darga yet.</p>':''}
+    ${lm.length?`<div class="rp-dsec"><b>Letters missed</b><div class="rp-lchips">${lm.map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>`:''}
+    ${hasText?`<div class="rp-dsec"><b>Mistakes</b> <span class="muted">${d.nikud.length} nikud · ${d.letter.length} letter · ${d.missing} skipped</span>
+        <ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
+        <div class="verse" dir="rtl" lang="he"></div><audio controls preload="none" hidden></audio></div>`
+      :t.errors?'<p class="muted" style="margin:6px 0">The old system kept how many errors, not which words.</p>':''}
+    <div class="rec-row no-print" style="justify-content:flex-start">
+      ${hasText?`<button class="btn rp-small" type="button" data-share-test="${t.id}">Copy link for parents</button>`:''}
+      ${marked||lm.length?`<button class="btn rp-small" type="button" data-ws-from="${t.id}">Practice worksheet from these mistakes</button>`:''}
+      <button class="btn rp-small no" type="button" data-del="${t.id}">Delete</button></div>
+    ${others.length?`<div class="rp-dsec"><b>Other tries on this darga</b><div class="rp-tries">${others.map(o=>`<button class="btn rp-small" type="button" data-try="${o.id}">${fmtDate(o.created_at)} · ${esc(markOf(o)||'—')}</button>`).join('')}</div></div>`:''}`;}
+async function openDetail(slot,tid){const t=tests.find(x=>x.id===tid);if(!t||!slot)return;
+  const others=t.level?tests.filter(x=>x.student_id===t.student_id&&x!==t&&x.level?.id===t.level.id&&hasMark(x)).reverse():[];
+  const cell=slot.querySelector('td');cell.innerHTML=detailHtml(t,others);
+  const v=cell.querySelector('.verse');if(!v)return;drawVerse(v,t.passage_text,listToMarks(t.teacher_marks));
+  const u=await signed(t.audio_path,3600),a=cell.querySelector('audio');if(u&&a){a.src=u;a.hidden=false;}}
 
 function drawCard(sid){
   student=sid;const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id);
@@ -166,25 +210,19 @@ function drawCard(sid){
   const nkTop=top(nk,4),ltTop=top(lt,4);
   const missed=[...new Set(['l1','l2','l3'].flatMap(id=>(by.get(id)?.letters_missed||'').split(',').map(x=>x.trim()).filter(Boolean)))];
   const wsLetters=ltTop.length?ltTop.slice(0,3).map(([x])=>x):missed.map(x=>x[0]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,3);
-  const rows=mine.slice(-12).reverse().map(t=>{const d=mistakeDetails(t),cl=t.level?colorFor(t.level,t,passed):(t.score!=null?statusOf(t.score)[1]:'t');
-    const what=(t.teacher_marks||[]).length?`${d.nikud.length} nikud · ${d.letter.length} letter · ${d.missing} missing`:t.errors!=null?`${t.errors} error${t.errors===1?'':'s'}`:'';
-    return `<tr><td>${fmtDate(t.created_at)}${t.duration?`<br><span class="muted">⏱ ${readTime(t)}</span>`:''}</td><td class="rp-he" dir="rtl">${esc(t.level?.title||t.passage_title)}</td><td><span class="rp-chip rp-${cl}">${esc(markOf(t))||'—'}</span></td>
-      <td>${what}${t.source==='old-sheet'?` <span class="muted">${what?'· ':''}old sheet</span>`:''}</td>
-      <td class="no-print" style="white-space:nowrap">${t.passage_text?`<button class="btn rp-small" type="button" data-ws="${t.id}">Worksheet</button> `:''}<button class="btn rp-small no" type="button" data-del="${t.id}">Delete</button></td></tr>
-      <tr id="ws-${t.id}" hidden><td colspan="5" class="rp-ws"></td></tr>`;}).join('');
   $('rp-card').innerHTML=`
-    <div class="rp-head"><div><h2 style="margin:0">${esc(s?.name||'')}</h2><p class="muted" style="margin:2px 0">${esc(c?.name||'')} · Kriah report · ${fmtDate(Date.now())}</p></div>
+    <div class="rp-head" dir="rtl"><div><h2 style="margin:0" class="rp-he" dir="rtl">${esc(studentLabel(s))}</h2><p class="muted" style="margin:2px 0">${esc(c?.name||'')} · Kriah report · ${fmtDate(Date.now())}</p></div>
       <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-share-report="1">Copy link for parents</button>
       <button class="btn primary" type="button" onclick="window.print()">Print / Save as PDF</button></div></div>
     <p class="rp-big">${h?`Now working on: <span class="rp-he" dir="rtl">${esc(h.title)}</span>`:'All dargas passed ✓'}</p>
     <div class="rp-bar" title="${nPassed} of ${total}"><i style="width:${Math.round(100*nPassed/total)}%"></i></div>
     <p class="muted" style="margin:0">${nPassed} of ${total} dargas passed</p>
     <h3 class="rp-sec">Dargas</h3>
-    <div class="scroll"><table class="rp-dargas"><tr><th>Darga</th><th>Result</th><th>Correct</th><th>Fluency</th><th>Errors</th><th>Letters missed</th><th>Date</th></tr>${dargaTable(mine,passed)||'<tr><td colspan="7">No tests yet.</td></tr>'}</table></div>
-    <h3 class="rp-sec">Tests <span class="muted" style="font-weight:400;font-size:.85rem">(newest first)</span></h3>
-    <div class="scroll"><table><tr><th>Date</th><th>Read</th><th>Score</th><th>Mistakes</th><th class="no-print"></th></tr>${rows||'<tr><td colspan="5">No tests yet.</td></tr>'}</table></div>
+    <div class="scroll"><table class="rp-dargas" dir="rtl"><tr><th>Darga</th><th>Result</th><th>Correct</th><th>Fluency</th><th>Errors</th><th>Date</th></tr>${dargaTable(mine,passed)||'<tr><td colspan="6">No tests yet.</td></tr>'}</table></div>
+    <p class="muted no-print" style="margin:6px 0 0">Click a darga to see exactly what he got wrong, hear the recording, and see other tries.</p>
+    ${otherTable(mine)}
     <h3 class="rp-sec">What to practice</h3>
-    <p style="margin:0">${missed.length?`Letters missed on the letter tests: <b class="rp-he">${esc(missed.join(', '))}</b>. `:''}${nkTop.length?'Nikud mistakes: '+nkTop.map(([n,k])=>`<b>${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${ltTop.length?'Letter mistakes: '+ltTop.map(([n,k])=>`<b class="rp-he">${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${miss?`Skipped letters: ${miss}.`:''}${!missed.length&&!nkTop.length&&!ltTop.length&&!miss?'No mistakes recorded yet.':''}</p>
+    <p style="margin:0">${missed.length?`Letters missed on the letter tests: <b class="rp-he" dir="rtl">${esc(missed.join(', '))}</b>. `:''}${nkTop.length?'Nikud mistakes: '+nkTop.map(([n,k])=>`<b>${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${ltTop.length?'Letter mistakes: '+ltTop.map(([n,k])=>`<b class="rp-he">${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${miss?`Skipped letters: ${miss}.`:''}${!missed.length&&!nkTop.length&&!ltTop.length&&!miss?'No mistakes recorded yet.':''}</p>
     <div class="no-print rp-wsbox">
       <h3 style="font-size:1rem;margin:14px 0 6px">Practice worksheet</h3>
       <div class="rp-chips">${Object.keys(NK).map(n=>`<label><input type="checkbox" value="${n}" data-wsn ${nkTop.slice(0,3).some(([x])=>x===n)?'checked':''}> ${n} <span class="rp-he">${NK_SHOW[n]}</span></label>`).join('')}</div>
@@ -202,7 +240,6 @@ function drawCard(sid){
       <div><b>${mine.length?fmtDate(mine[mine.length-1].created_at):'—'}</b>last test</div></div>`;
   card=summarize(sid);
   $('rp-card').hidden=false;$('rp-card').scrollIntoView({behavior:'smooth'});
-  document.querySelector('#rp-card [data-ws]')?.click();          // show the newest marked test's worksheet right away
 }
 
 function summarize(sid){const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id);
@@ -258,10 +295,10 @@ $('rp-email').onclick=async()=>{
   const kids=students.filter(s=>s.class_id===cls);if(!kids.length){msg('No students in this class.');return;}
   $('rp-email').disabled=true;bulkRows=[];let n=0;
   try{for(const k of kids){n++;msg(`Preparing parent emails… ${n} of ${kids.length}`);const sum=summarize(k.id);
-      if(!sum.tests.length){bulkRows.push({name:k.name,email:k.parent_email||'',link:null});continue;}
+      if(!sum.tests.length){bulkRows.push({name:k.name,first_he:k.first_he,last_he:k.last_he,email:k.parent_email||'',link:null});continue;}
       const last=sum.tests[sum.tests.length-1];
       const link=await makeLink(await reportPayload(sum));
-      bulkRows.push({name:k.name,email:k.parent_email||'',link,cls:sum.cls,holding:sum.holding,passed:sum.passed,total:sum.total,avg:sum.avg,
+      bulkRows.push({name:k.name,first_he:k.first_he,last_he:k.last_he,email:k.parent_email||'',link,cls:sum.cls,holding:sum.holding,passed:sum.passed,total:sum.total,avg:sum.avg,
         latest:{title:last.passage_title,score:last.score,date:last.created_at}});}
     drawBulk();msg('Parent emails ready ✓');}
   catch(e){console.error(e);msg('Could not prepare the emails. Check the internet connection.');}
@@ -276,7 +313,7 @@ function drawBulk(){
     <p class="muted">${ready} ready to send${noEmail?` · ${noEmail} without a parent email (add it in Classes)`:''}${noTests?` · ${noTests} with no tests yet`:''}.
       ${gm?'Send them all at once from your Gmail, or one by one.':'For each family: click <b>Copy email</b>, then <b>Gmail</b>, paste into the message (Ctrl+V) and press Send.'}</p>
     <div id="rp-sendprog" class="muted" hidden></div>
-    <table><tr><th>Student</th><th>Parent email</th><th></th></tr>${bulkRows.map((r,i)=>`<tr><td><b>${esc(studentLabel(r))}</b></td><td>${r.email?esc(r.email):'<span class="muted">—</span>'}</td><td id="rp-row-${i}">${!r.link?'<span class="muted">no tests yet</span>':
+    <table><tr><th>Student</th><th>Parent email</th><th></th></tr>${bulkRows.map((r,i)=>`<tr><td><b><bdi>${esc(studentLabel(r))}</bdi></b></td><td>${r.email?esc(r.email):'<span class="muted">—</span>'}</td><td id="rp-row-${i}">${!r.link?'<span class="muted">no tests yet</span>':
       (gm&&r.email?`<button class="btn rp-small primary" type="button" data-bulk-send="${i}">${r.sent?'Sent ✓':'Send'}</button> `:'')+
       `<button class="btn rp-small" type="button" data-bulk-copyhtml="${i}">Copy email</button> <button class="btn rp-small" type="button" data-bulk-gmail="${i}">Gmail</button> <button class="btn rp-small" type="button" data-bulk-copy="${i}">Copy link</button>`}</td></tr>`).join('')}</table>`;
   $('rp-bulk').hidden=false;$('rp-bulk').scrollIntoView({behavior:'smooth'});
@@ -400,7 +437,7 @@ async function share(obj){
 }
 const MONTH=60*60*24*30;
 $('rp-card').addEventListener('click',async e=>{
-  const ws=e.target.closest('[data-ws]'),sh=e.target.closest('[data-share-test]'),rp=e.target.closest('[data-share-report]');
+  const op=e.target.closest('tr.rp-open'),tr=e.target.closest('[data-try]'),wf=e.target.closest('[data-ws-from]'),sh=e.target.closest('[data-share-test]'),rp=e.target.closest('[data-share-report]');
   const mk=e.target.closest('[data-ws-make]'),wt=e.target.closest('[data-ws-test]'),del=e.target.closest('[data-del]');
   if(del){const t=tests.find(x=>x.id===del.dataset.del);if(!t)return;
     if(!confirm(`Delete this test (${t.passage_title}, ${fmtDate(t.created_at)}) and its recording? This cannot be undone.`))return;
@@ -410,18 +447,20 @@ $('rp-card').addEventListener('click',async e=>{
   if(mk||wt){const c=wsChoice();if(!c.nikud.length&&!c.letters.length){msg('Choose at least one nekudah or letter.');return;}
     msg('Making the worksheet…');const sections=await practiceSections(student,c.nikud,c.letters,c.per);msg('');
     const st=students.find(x=>x.id===student);
-    if(mk){openWorksheet(st?.name||'',sections);return;}
+    if(mk){openWorksheet(studentLabel(st),sections);return;}
     const words=sections.flatMap(s=>s.words);
     document.querySelector('[data-view=test]').click();$('t-class').value=st.class_id;fillStudents('t-class','t-student',false);$('t-student').value=student;
     $('t-type').value='passage';await setupReading();$('t-source').value='custom';await loadSource();$('t-custom').value=words.join(' ');
     tMarks.clear();drawTest();msg('Practice words loaded. Press Record when ready.');return;}
-  if(ws){const row=$('ws-'+ws.dataset.ws),t=tests.find(x=>x.id===ws.dataset.ws);row.hidden=!row.hidden;ws.textContent=row.hidden?'Worksheet':'Hide';
-    const cell=row.querySelector('td');if(row.hidden||cell.dataset.done)return;cell.dataset.done='1';
-    cell.innerHTML=`<ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
-      <div class="verse" dir="rtl" lang="he"></div><audio controls preload="none"></audio>
-      <div class="rec-row no-print"><button class="btn rp-small" type="button" data-share-test="${t.id}">Copy link for parents</button></div>`;
-    drawVerse(cell.querySelector('.verse'),t.passage_text,listToMarks(t.teacher_marks));
-    const u=await signed(t.audio_path,3600);if(u)cell.querySelector('audio').src=u;else cell.querySelector('audio').hidden=true;return;}
+  if(op){const slot=$('slot-'+op.dataset.slot),wasOpen=!slot.hidden;          // one darga open at a time
+    $('rp-card').querySelectorAll('tr.rp-slot').forEach(x=>x.hidden=true);$('rp-card').querySelectorAll('tr.rp-open').forEach(x=>x.classList.remove('on'));
+    if(!wasOpen){slot.hidden=false;op.classList.add('on');await openDetail(slot,op.dataset.open);}return;}
+  if(tr){await openDetail(tr.closest('tr.rp-slot'),tr.dataset.try);return;}
+  if(wf){const t=tests.find(x=>x.id===wf.dataset.wsFrom);if(!t)return;const d=mistakeDetails(t),nk=new Set(d.nikud);
+    $('rp-card').querySelectorAll('[data-wsn]').forEach(i=>i.checked=nk.has(i.value));
+    const lets=[...new Set([...d.letter,...(t.letters_missed||'').split(',').map(x=>x.trim()[0])])].filter(x=>/[א-ת]/.test(x||'')).slice(0,4);
+    $('ws-letters').value=lets.join(' ');$('rp-card').querySelector('.rp-wsbox').scrollIntoView({behavior:'smooth',block:'center'});
+    msg('Worksheet set from this test. Press Create worksheet.');return;}
   if(sh){const t=tests.find(x=>x.id===sh.dataset.shareTest);msg('Preparing link…');
     await share({v:1,name:card.name,cls:card.cls,made:Date.now(),tests:[testPayload(t,null)]});return;}
   if(rp&&card){msg('Preparing link…');await share(await reportPayload(summarize(student)));}

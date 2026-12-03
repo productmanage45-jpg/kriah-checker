@@ -106,7 +106,7 @@ const css=document.createElement('style');css.textContent=`
 #v-emails .em-grid{display:grid;grid-template-columns:max-content 1fr;gap:10px 14px;align-items:start}
 #v-emails .em-grid>label{font-weight:600;padding-top:8px}
 @media (max-width:640px){#v-emails .em-grid{grid-template-columns:1fr}#v-emails .em-grid>label{padding-top:0}}
-#v-emails table.em-list td,#v-emails table.em-list th{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+#v-emails table.em-list th{text-align:start}#v-emails table.em-list td,#v-emails table.em-list th{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 #v-emails .em-dot{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:600;white-space:nowrap}
 #v-emails .em-he{direction:rtl;unicode-bidi:isolate}
 #v-emails .em-classes{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0}#v-emails .em-classes label{display:flex;gap:6px;align-items:center}
@@ -206,8 +206,8 @@ function drawParents(){
     ${classes.map(c=>{const kids=students.filter(s=>s.class_id===c.id);return `<h3 style="margin:22px 0 6px">${esc(c.name)}</h3>
       <div class="row"><div><label class="f">Melamed (as it should appear in emails)</label><input data-cls="${c.id}" data-field="melamed" dir="auto" value="${esc(c.melamed||'')}" placeholder="ר' גולדשטיין"></div>
         <div style="flex:1"><label class="f">Melamed email (for CC)</label><input data-cls="${c.id}" data-field="melamed_email" type="email" value="${esc(c.melamed_email||'')}" style="width:100%"></div></div>
-      <div class="scroll"><table class="em-list em-parents"><tr><th>Boy</th><th>Parent email(s)</th></tr>${kids.map(s=>`<tr><td class="em-he" style="white-space:nowrap"><b>${esc(s.name)}</b></td><td><input data-sid="${s.id}" value="${esc(s.parent_email||'')}" dir="ltr"></td></tr>`).join('')||'<tr><td colspan="2">No boys in this class.</td></tr>'}</table></div>`;}).join('')}
-    <details style="margin-top:24px"><summary><b>Paste from the old sheet</b></summary>
+      <div class="scroll"><table class="em-list em-parents" dir="rtl"><tr><th>Boy</th><th>Parent email(s)</th></tr>${kids.map(s=>`<tr><td class="em-he" style="white-space:nowrap"><b>${esc(studentLabel(s))}</b></td><td><input data-sid="${s.id}" value="${esc(s.parent_email||'')}" dir="ltr"></td></tr>`).join('')||'<tr><td colspan="2">No boys in this class.</td></tr>'}</table></div>`;}).join('')}
+    <details style="margin-top:24px"><summary><b>Paste from the old system</b></summary>
       <p class="muted">In the old spreadsheet, open the hidden <b>Parent Emails</b> tab, select the rows (Class, Melamed, First Name, Last Name, Parent Email(s)), copy, and paste them here. Boys are matched by class and name. Existing emails are replaced; melamed names fill in only where empty.</p>
       <textarea id="ep-paste" rows="6" style="width:100%" dir="auto"></textarea><p><button class="btn primary" id="ep-import" type="button">Import</button></p><div id="ep-result"></div></details>`;
   $('em-body').onchange=async e=>{const el=e.target;
@@ -274,9 +274,9 @@ function drawList(){
       ${gm?`<button class="btn primary" type="button" id="sd-send" ${n?'':'disabled'}>Send ${n} email${n===1?'':'s'}${S.test_mode?' (test)':''}</button>`:''}</div>
     ${gm?'':`<p class="muted">Sending straight from the app needs a one-time Google setup (docs/parent-emails-setup.md). Until then, for each boy click <b>Copy email</b>, then <b>Gmail</b>, paste into the message (Ctrl+V) and press Send.</p>`}
     <div id="sd-prog" class="muted"></div>
-    <div class="scroll"><table class="em-list"><tr><th></th><th>Boy</th><th>Result</th><th>Sends to</th><th></th></tr>${items.map((x,i)=>`<tr>
+    <div class="scroll"><table class="em-list" dir="rtl"><tr><th></th><th>Boy</th><th>Result</th><th>Sends to</th><th></th></tr>${items.map((x,i)=>`<tr>
       <td><input type="checkbox" data-pick="${i}" ${x.pick?'checked':''} ${x.reason?'disabled':''}></td>
-      <td class="em-he" style="white-space:nowrap"><b>${esc(x.s.name)}</b><br><span class="muted">${esc(x.c?.name||'')}</span></td>
+      <td class="em-he" style="white-space:nowrap"><b>${esc(studentLabel(x.s))}</b><br><span class="muted">${esc(x.c?.name||'')}</span></td>
       <td>${chip(x.color)} ${x.sc?`${x.sc.correct}/${x.sc.total}`:''}</td>
       <td>${x.reason?`<span style="color:var(--miss)">${esc(x.reason)}</span>`:esc(S.test_mode?S.test_recipient:x.liveTo)}${x.sent?`<br><span class="muted">Sent ${fmtWhen(x.sent.sent_at)}${x.sent.mode==='TEST'?' (test)':''}</span>`:''}</td>
       <td style="white-space:nowrap"><button class="btn rp-small" type="button" data-prev="${i}">Preview</button>${!gm&&!x.reason?` <button class="btn rp-small" type="button" data-copy="${i}">Copy email</button> <button class="btn rp-small" type="button" data-gmail="${i}">Gmail</button>`:''}</td></tr>`).join('')}</table></div>
@@ -294,11 +294,11 @@ $('v-emails').addEventListener('click',async e=>{const b=e.target.closest('butto
   const it=items[+(d.copy??d.gmail)];if(!it)return;const to=S.test_mode?S.test_recipient:it.liveTo,cc=S.test_mode?'':it.liveCc;
   if(d.copy!=null){const html=emailHtml(it,$('sd-note').value.trim());
     try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([html.replace(/<[^>]+>/g,' ')],{type:'text/plain'})})]);
-      b.textContent='Copied ✓';msg(`Email for ${it.s.name} copied. Now click Gmail and paste it into the message.`);}catch{msg('This browser could not copy the email. Use Chrome or Edge.');}return;}
+      b.textContent='Copied ✓';msg(`Email for ${studentLabel(it.s)} copied. Now click Gmail and paste it into the message.`);}catch{msg('This browser could not copy the email. Use Chrome or Edge.');}return;}
   window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}${cc?`&cc=${encodeURIComponent(cc)}`:''}&su=${encodeURIComponent(subjectFor(it))}`,'_blank');b.textContent='Opened ✓';});
 function showPreview(){const it=items[previewIdx];if(!it)return;const p=$('sd-preview');p.hidden=false;
   const to=S.test_mode?S.test_recipient:it.liveTo,cc=S.test_mode?'':it.liveCc;
-  p.innerHTML=`<div class="row" style="margin-top:16px;align-items:center"><button class="btn" type="button" data-nav="-1">‹ Previous</button><b class="em-he">${esc(it.s.name)}</b> ${chip(it.color)}<button class="btn" type="button" data-nav="1">Next ›</button><button class="btn" type="button" data-closeprev="1">Close</button></div>
+  p.innerHTML=`<div class="row" style="margin-top:16px;align-items:center"><button class="btn" type="button" data-nav="-1">‹ Previous</button><b class="em-he">${esc(studentLabel(it.s))}</b> ${chip(it.color)}<button class="btn" type="button" data-nav="1">Next ›</button><button class="btn" type="button" data-closeprev="1">Close</button></div>
     <p style="margin:6px 0"><b>To:</b> ${esc(to||'—')}${cc?` · <b>CC:</b> ${esc(cc)}`:''}${S.reply_to?` · <b>Reply-to:</b> ${esc(S.reply_to)}`:''}<br><b>Subject:</b> <span dir="auto">${esc(subjectFor(it))}</span>${it.reason?`<br><span style="color:var(--miss)">Won't be sent: ${esc(it.reason)}</span>`:''}</p>
     <iframe class="em-prev" title="Email preview"></iframe>`;
   p.querySelector('iframe').srcdoc=`<!doctype html><meta charset="utf-8"><body style="margin:16px;background:#fff">${emailHtml(it,$('sd-note').value.trim())}</body>`;
