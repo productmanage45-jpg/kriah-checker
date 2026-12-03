@@ -5,10 +5,15 @@
 (function(){
 const OLD=window.KRIAH_LEVELS||[];
 const oldById=Object.fromEntries(OLD.map(l=>[l.id,l]));
+// Dargas are always named by Hebrew letter (א, ב, ג … יא, טו), never 1, 2, 3
+function hebNum(n){n=+n;if(n===15)return 'טו';if(n===16)return 'טז';
+  return['','י','כ','ל'][Math.floor(n/10)]+['','א','ב','ג','ד','ה','ו','ז','ח','ט'][n%10];}
 const LIST=(window.KRIAH_DARGAS||[]).map(d=>{
   const m=/^l(\d+)$/.exec(d.id),old=m&&+m[1]<=8?oldById[d.id]:null;   // after 8 the old descriptions don't match the generator's sheets
-  return{...d,n:m?m[1]:d.id==='sofi1'?'סופי':d.title,p:'',d:old?old.d:d.title,ex:old?old.ex:'',
-    counts:d.counts!==false,edited:{},defaultTitle:d.title,defaults:d.versions.map(v=>[...v])};});
+  const num=m?+m[1]:null,n=m?hebNum(num):d.id==='sofi1'?'סופי':d.title;
+  const title=m&&/^דרגה\s/.test(d.title)?`דרגה ${n}`:d.title;       // the generator mixes "דרגה 5" and "דרגה ג'"
+  return{...d,title,num,n,p:'',d:old?old.d:title,ex:old?old.ex:'',
+    counts:d.counts!==false,edited:{},defaultTitle:title,defaults:d.versions.map(v=>[...v])};});
 window.KRIAH_OLD_LEVELS=OLD;
 window.KRIAH_LEVELS=LIST;
 const byId=id=>LIST.find(d=>d.id===id);
@@ -64,6 +69,6 @@ function passedWith(latest){const passed=id=>{if(ASSUMED_PASSED.includes(id))ret
 // Index (in SEQUENCE) of the first darga he hasn't passed; latest(id) = his latest test on that darga
 function currentIndex(latest){const passed=passedWith(latest);for(let i=0;i<SEQUENCE.length;i++)if(!passed(SEQUENCE[i].id))return i;return SEQUENCE.length;}
 
-window.KB={list:LIST,byId,levelOf,sheet,titleFor,load,result,liveResult,loadCutoffs,colorOf,SEQUENCE,currentIndex,passedWith,
+window.KB={list:LIST,byId,hebNum,levelOf,sheet,titleFor,load,result,liveResult,loadCutoffs,colorOf,SEQUENCE,currentIndex,passedWith,
   cutoffs:()=>CUT};
 })();

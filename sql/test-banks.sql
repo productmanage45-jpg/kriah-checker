@@ -12,6 +12,7 @@ alter table tests add column if not exists fluency real;            -- words (or
 alter table tests add column if not exists na boolean not null default false;  -- "NA": could not be tested
 alter table tests add column if not exists letters_missed text;     -- e.g. "צ, ת, שׂ" (from the old sheet)
 alter table tests add column if not exists source text not null default 'app'; -- app | old-sheet
+alter table tests add column if not exists errors int;              -- items read wrong (exact, as on the old sheet)
 create index if not exists tests_student_level_idx on tests (student_id, level_id);
 
 -- Admin edits to a darga's sheet. A row here replaces that sheet in dargas.js; no row = the generator's words.

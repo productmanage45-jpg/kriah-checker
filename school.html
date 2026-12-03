@@ -220,7 +220,7 @@ body.focus-lock{overflow:hidden}
 <script src="core.js?v=4"></script>
 <script src="levels.js?v=2"></script>
 <script src="dargas.js?v=1"></script>
-<script src="banks.js?v=1"></script>
+<script src="banks.js?v=2"></script>
 <script>
 // ===== School settings: fill these in from Supabase > Project Settings > API =====
 const SUPABASE_URL='https://jdbetusvkpewmockmbds.supabase.co';
@@ -461,7 +461,7 @@ $('t-save').onclick=async()=>{
     const row={id,student_id:training?null:$('t-student').value,class_id:training?null:$('t-class').value,teacher_email:u.user?.email,
       passage_title:passageTitle(),passage_text:passageText(),audio_path:path,audio_type:blob?.type||null,duration:readSecs,teacher_marks:marksToList(tMarks)};
     if(isDarga()&&curSheet){const r=KB.liveResult(curText,tMarks,readSecs);
-      Object.assign(row,{level_id:curSheet.level.id,bank_version:curSheet.version,score:r.correct,max_score:r.total,fluency:r.fluency});}
+      Object.assign(row,{level_id:curSheet.level.id,bank_version:curSheet.version,score:r.correct,max_score:r.total,fluency:r.fluency,errors:r.total-r.correct});}
     const ins=await sb.from('tests').insert(row);
     if(ins.error)throw ins.error;
     msg(training?'Saved ✓ training test':`Saved ✓ ${$('t-student').selectedOptions[0].text}`);nextStudent();
@@ -602,11 +602,11 @@ $('r-ai').onclick=async()=>{
 
 start();
 </script>
-<script src="reports.js?v=3"></script>
+<script src="reports.js?v=4"></script>
 <script src="teachers.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="progress.js?v=2"></script>
-<script src="emails.js?v=2"></script>
+<script src="emails.js?v=3"></script>
 <script src="wordlists.js?v=1"></script>
 </body>
 </html>

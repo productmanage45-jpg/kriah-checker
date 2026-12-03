@@ -21,9 +21,9 @@ let S=null,T={},tests=[],logRows=[],items=[],tab='send';
 // ---- Helpers ----
 function hebNum(n){n=+n;if(n===15)return 'טו';if(n===16)return 'טז';
   return['','י','כ','ל'][Math.floor(n/10)]+['','א','ב','ג','ד','ה','ו','ז','ח','ט'][n%10];}
-const dargaName=l=>!l?'':/^\d+$/.test(l.n)?`דרגא ${hebNum(l.n)}`:/^sofi/.test(l.id)?'מבחן סופי':l.title;
+const dargaName=l=>!l?'':l.num?`דרגא ${hebNum(l.num)}`:/^sofi/.test(l.id)?'מבחן סופי':l.title;
 // For dropdowns: "Darga 8 · ‹דרגא ח› · description" (the Hebrew is isolated so it doesn't flip the line)
-const dargaLabel=l=>`${/^\d+$/.test(l.n)?'Darga '+l.n:l.id==='sofi1'?'Review 1':l.id==='sofi2'?'Final review':'Sheet'} · ⁨${dargaName(l)}⁩ · ${l.d}`;
+const dargaLabel=l=>`${l.num?'Darga':l.id==='sofi1'?'Review 1':l.id==='sofi2'?'Final review':'Sheet'} · ⁨${dargaName(l)}⁩ · ${l.d}`;
 const byId=id=>LEVELS.find(l=>l.id===id);
 const emailsIn=v=>String(v||'').split(/[,;\s]+/).filter(e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
 const realEmails=v=>emailsIn(v).filter(e=>!/@example\.com$/i.test(e));

@@ -55,7 +55,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const fmt=d=>new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
 const words=t=>String(t).replace(/[\u05BE\u05C3\u05C0]/g,' ').split(/\s+/).filter(w=>/[\u05D0-\u05EA]/.test(w));
 function segs(w){const s=[];for(const ch of w){if(ch>='\u05D0'&&ch<='\u05EA'||!s.length)s.push(ch);else s[s.length-1]+=ch;}return s;}
-const chipClass=st=>({'Mastered':'c-m','Passing':'c-p','Needs practice':'c-n','Not yet':'c-x'})[st]||'c-t';
+const chipClass=st=>({'Mastered':'c-m','Passing':'c-p','Needs practice':'c-n','Not yet':'c-x','Passed':'c-p'})[st]||'c-t';
 const scoreChip=s=>s==null?'<span class="chip c-t">—</span>':`<span class="chip ${s>=95?'c-m':s>=85?'c-p':s>=70?'c-n':'c-x'}">${s}%</span>`;
 function verse(text,marks,isList){const m=new Map();for(const[w,c,t]of marks){const k=w+':'+c;m.set(k,(m.get(k)||'')+' '+({l:'letter',n:'nikud',m:'missing'})[t]);}
   return `<div class="verse${isList?' list':''}" dir="rtl" lang="he">`+words(text).map((w,wi)=>`<span class="w">${segs(w).map((s,ci)=>`<span class="L${m.get(wi+':'+ci)||''}">${esc(s)}</span>`).join('')}</span>`).join(' ')+'</div>';}
