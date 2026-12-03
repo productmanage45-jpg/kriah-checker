@@ -30,14 +30,21 @@ const css=document.createElement('style');css.textContent=`
 .rp-x{background:var(--miss-bg);color:var(--miss)}.rp-t{background:transparent;color:var(--soft);border:1px dashed var(--line)}
 @media (prefers-color-scheme:dark){.rp-p{background:#22392a;color:#9fd8b0}}
 .rp-grid{table-layout:fixed;border-collapse:collapse;width:max-content}
-.rp-grid td,.rp-grid th{text-align:center;padding:0 2px;height:38px;font-size:.82rem;width:44px;border-bottom:1px solid var(--line)}
+.rp-grid td,.rp-grid th{text-align:center;padding:2px;height:44px;font-size:.82rem;width:54px;border-bottom:1px solid var(--line)}
 .rp-grid th{height:44px;vertical-align:bottom;padding-bottom:6px}
 .rp-grid td:first-child,.rp-grid th:first-child{text-align:left;white-space:nowrap;width:210px;padding-left:8px;position:sticky;left:0;background:var(--card);z-index:1}
 .rp-grid td:nth-child(2),.rp-grid th:nth-child(2){width:64px;font-weight:600}
 .rp-grid td:last-child,.rp-grid th:last-child{width:100px;white-space:nowrap}
 .rp-grid tr.click:hover td{background:color-mix(in srgb,var(--accent) 7%,var(--card))}
 .rp-grid .sofi{font-size:.72rem}
-.rp-cell{display:block;border-radius:6px;height:26px;line-height:26px;font-weight:600;margin:0 2px}
+.rp-cell{display:block;border-radius:6px;padding:3px 0;line-height:1.15;font-weight:600;margin:0 1px;white-space:nowrap}
+.rp-cell small{display:block;font-weight:400;font-size:.7rem;opacity:.85}
+.rp-g{background:var(--good-bg);color:var(--good)}.rp-y{background:var(--yel-bg);color:var(--yel)}.rp-r{background:var(--miss-bg);color:var(--miss)}
+.rp-o{background:#fde4c8;color:#9a4d06}.rp-a{background:color-mix(in srgb,var(--soft) 13%,transparent);color:var(--soft)}
+@media (prefers-color-scheme:dark){.rp-o{background:#4a3018;color:#f5b77a}}
+.rp-dargas td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.rp-dargas tr.rp-older td{color:var(--soft);font-size:.9rem;border-bottom-style:dashed}
+.rp-dargas tr.rp-first td{border-top:2px solid var(--line)}
 .rp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .rp-big{font-size:1.25rem;font-weight:600;margin:4px 0}
 .rp-bar{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0}.rp-bar i{display:block;height:100%;background:var(--good)}
@@ -64,7 +71,9 @@ sec.innerHTML=`<div class="card no-print"><div class="row">
     <div><label class="f" for="rp-class">Class</label><select id="rp-class"></select></div>
     <button class="btn" id="rp-refresh" type="button">Refresh</button>
     <button class="btn primary" id="rp-email" type="button">Email parents (this class)</button></div>
-    <p class="muted">Green = mastered (${MASTERED}%+), light green = passing (${PASSING}%+), yellow = needs practice (${PRACTICE}%+), red = not yet. Click a student for the report card.</p></div>
+    <p class="muted">Each box shows <b>correct / total</b> with the fluency (per minute) under it, in each darga's own green / yellow / red, the same cut-offs as the parent emails.
+      Orange = NA. Gray = counted as passed (darga <bdi>א</bdi> and darga <bdi>ב</bdi>, for everyone) or skipped (darga <bdi>ה</bdi>). For <bdi>א</bdi> and <bdi>ב</bdi> the box shows the Correct LPM over the LPM.
+      Point at a box for the date, errors and letters missed. Click a student for the report card.</p></div>
   <div class="card scroll no-print" id="rp-bulk" hidden></div>
   <div class="card scroll no-print" id="rp-overview"></div>
   <div class="card" id="rp-card" hidden></div>`;
@@ -81,64 +90,106 @@ $('rp-class').onchange=()=>{$('rp-bulk').hidden=true;load();};$('rp-refresh').on
 async function load(){
   cls=$('rp-class').value;if(!cls){$('rp-overview').innerHTML='<p>Add a class first.</p>';return;}
   msg('Loading…');
-  const r=await sb.from('tests').select('id,student_id,passage_title,passage_text,teacher_marks,created_at,audio_path,duration,level_id,raw_score:score,max_score,na,fluency').eq('class_id',cls).order('created_at',{ascending:true}).limit(5000);
+  const r=await sb.from('tests').select('id,student_id,passage_title,passage_text,teacher_marks,created_at,audio_path,duration,level_id,raw_score:score,max_score,na,fluency,errors,letters_missed,source').eq('class_id',cls).order('created_at',{ascending:true}).limit(5000);
   if(r.error){msg('Could not load tests.');return;}msg('');
   tests=r.data.map(t=>({...t,score:score(t),level:KB.levelOf(t)}));
   drawOverview();if(student&&students.some(s=>s.id===student&&s.class_id===cls))drawCard(student);else $('rp-card').hidden=true;
 }
-function latestByLevel(list){const m=new Map();for(const t of list)if(t.level&&t.score!=null)m.set(t.level.id,t);return m;}
-// The darga he's on: same rules as the Test screen and the emails (banks.js — א/ב passed, ה with ד, green/yellow = passed)
-function holding(byLevel){const passed=KB.passedWith(id=>{const t=byLevel.get(id);return t?{score:t.score,max_score:100}:null;});
-  return KB.SEQUENCE.find(l=>!passed(l.id))||null;}
+// ---- Each test as the old sheet showed it: correct / total, fluency, errors, letters missed; colors from each darga's cut-offs ----
+const GRID=LEVELS.filter(l=>l.counts);                    // ה-ח is an extra sheet, not a darga of its own
+const ASSUMED=['l1','l2'],FOLLOWS={l5:'l4'};             // same rules as banks.js (§6.5)
+const kbt=t=>t?{...t,score:t.raw_score}:null;              // banks.js reads the raw score
+const hasMark=t=>t.level&&(t.na||t.score!=null||t.raw_score!=null);
+function latestByLevel(list){const m=new Map();for(const t of list)if(hasMark(t))m.set(t.level.id,t);return m;}
+const passedFn=by=>KB.passedWith(id=>kbt(by.get(id)));
+function holding(by){const p=passedFn(by);return KB.SEQUENCE.find(l=>!p(l.id))||null;}
+// g / y / r = the darga's green / yellow / red, o = NA, a = counted as passed, t = not tested
+function colorFor(l,t,passed){if(ASSUMED.includes(l.id))return 'a';
+  if(!t)return FOLLOWS[l.id]&&passed?.(l.id)?'a':'t';if(t.na)return 'o';
+  const c=KB.colorOf(KB.result(kbt(t)),l.id);return c==='na'?'t':c[0];}
+const LABEL={g:'Green',y:'Yellow',r:'Red',o:'NA',a:'Counted as passed',t:'Not tested'};
+const PARENT={g:'Mastered',y:'Passing',r:'Not yet',o:'NA',a:'Passed',t:'Not tested'};
+const rnd=x=>x==null?'':Math.round(x);
+const isLpm=t=>ASSUMED.includes(t?.level?.id);            // א / ב: Letters Per Minute and Correct LPM
+function markOf(t){if(!t)return '';if(t.na)return 'NA';
+  if(t.raw_score!=null&&t.max_score)return `${t.raw_score}/${t.max_score}`;
+  if(t.raw_score!=null)return String(t.raw_score);
+  return t.score!=null?t.score+'%':'';}
+function tipOf(t){if(!t)return '';const p=[fmtDate(t.created_at)];
+  if(isLpm(t)){if(t.fluency!=null)p.push(`LPM ${rnd(t.fluency)}`);if(t.raw_score!=null)p.push(`Correct LPM ${t.raw_score}`);}
+  else if(t.fluency!=null&&!t.na)p.push(`Fluency ${rnd(t.fluency)}/min`);
+  if(t.errors!=null)p.push(`${t.errors} error${t.errors===1?'':'s'}`);if(t.letters_missed)p.push(`Missed: ${t.letters_missed}`);
+  if(t.source==='old-sheet')p.push('from the old sheet');return p.join(' · ');}
+function cellOf(l,t,passed){const c=colorFor(l,t,passed);
+  if(!t)return c==='a'?(ASSUMED.includes(l.id)?'<span class="rp-cell rp-a" title="Everyone counts as passed">✓<small>passed</small></span>'
+    :`<span class="rp-cell rp-a" title="Skipped (passes with ד)">skipped</span>`):'';
+  const flu=!t.na&&t.fluency!=null?`<small>${rnd(t.fluency)}/min</small>`:'';
+  return `<span class="rp-cell rp-${c}" title="${esc(tipOf(t))}">${esc(markOf(t))||'✓'}${flu}</span>`;}
 
 function drawOverview(){
   const kids=students.filter(s=>s.class_id===cls);
-  const head=`<tr><th>Student</th><th>Now on</th>${LEVELS.map(l=>`<th title="${esc(l.d)}"${l.n==='סופי'?' class="sofi" dir="rtl"':''}>${esc(l.n)}</th>`).join('')}<th>Last test</th></tr>`;
-  const rows=kids.map(s=>{const mine=tests.filter(t=>t.student_id===s.id),by=latestByLevel(mine),h=holding(by);
+  const head=`<tr><th>Student</th><th>Now on</th>${GRID.map(l=>`<th title="${esc(l.title)}" dir="rtl"${l.num?' class="rp-he"':' class="sofi"'}>${esc(l.n)}</th>`).join('')}<th>Last test</th></tr>`;
+  const rows=kids.map(s=>{const mine=tests.filter(t=>t.student_id===s.id),by=latestByLevel(mine),passed=passedFn(by),h=KB.SEQUENCE.find(l=>!passed(l.id));
     const last=mine[mine.length-1];
-    return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${h?`<span dir="rtl">${esc(h.n)}</span>`:'✓ all'}</td>`+
-      LEVELS.map(l=>{const t=by.get(l.id);if(!t)return '<td></td>';const[,c]=statusOf(t.score);
-        return `<td><span class="rp-cell rp-${c}" title="${fmtDate(t.created_at)}">${t.score}</span></td>`;}).join('')+
+    return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${h?`<span class="rp-he" dir="rtl">${esc(h.n)}</span>`:'✓ all'}</td>`+
+      GRID.map(l=>`<td>${cellOf(l,by.get(l.id),passed)}</td>`).join('')+
       `<td>${last?fmtDate(last.created_at):'—'}</td></tr>`;}).join('');
   $('rp-overview').innerHTML=kids.length?`<table class="rp-grid">${head}${rows}</table>`:'<p>No students in this class.</p>';
 }
 $('rp-overview').onclick=e=>{const tr=e.target.closest('tr[data-sid]');if(tr)drawCard(tr.dataset.sid);};
 
+// Report card table: one block per darga, latest test first, earlier tries under it (like the old class page)
+function dargaTable(mine,passed){
+  const name=l=>`<b class="rp-he" dir="rtl">${esc(l.title)}</b>`;
+  const out=[];
+  for(const l of GRID){const list=mine.filter(t=>t.level?.id===l.id&&hasMark(t)).reverse();
+    if(!list.length){const c=colorFor(l,null,passed);
+      if(c==='a')out.push(`<tr class="rp-first"><td>${name(l)}</td><td><span class="rp-chip rp-a">${ASSUMED.includes(l.id)?'Counted as passed':'Skipped'}</span></td><td></td><td></td><td></td><td></td><td></td></tr>`);
+      continue;}
+    list.forEach((t,i)=>{const c=colorFor(l,t,passed);
+      out.push(`<tr class="${i?'rp-older':'rp-first'}"><td>${i?'<span class="muted">earlier</span>':name(l)}</td>
+        <td><span class="rp-chip rp-${c}">${LABEL[c]}</span></td>
+        <td>${t.na?'NA':isLpm(t)?(t.raw_score!=null?`${t.raw_score} <span class="muted">correct LPM</span>`:''):esc(markOf(t))}</td>
+        <td>${!t.na&&t.fluency!=null?`${rnd(t.fluency)} <span class="muted">${isLpm(t)?'LPM':'/min'}</span>`:''}</td>
+        <td>${t.errors??''}</td><td class="rp-he" dir="rtl">${esc(t.letters_missed||'')}</td><td>${fmtDate(t.created_at)}</td></tr>`);});}
+  return out.join('');}
+
 function drawCard(sid){
   student=sid;const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id);
-  const mine=tests.filter(t=>t.student_id===sid),by=latestByLevel(mine),h=holding(by);
-  const best=new Map();for(const t of mine)if(t.level&&t.score!=null&&(!best.has(t.level.id)||t.score>best.get(t.level.id)))best.set(t.level.id,t.score);
-  const passed=LEVELS.filter(l=>(by.get(l.id)?.score??-1)>=PASSING).length;
+  const mine=tests.filter(t=>t.student_id===sid),by=latestByLevel(mine),passed=passedFn(by),h=KB.SEQUENCE.find(l=>!passed(l.id));
+  const nPassed=KB.SEQUENCE.filter(l=>passed(l.id)).length,total=KB.SEQUENCE.length;
   const scored=mine.filter(t=>t.score!=null),avg=scored.length?Math.round(scored.reduce((a,t)=>a+t.score,0)/scored.length):null;
   const recent=scored.slice(-5),trend=recent.length>1?recent[recent.length-1].score-recent[0].score:0;
-  // mistake patterns
+  // mistake patterns (marked tests) and letters missed (letter tests, as on the old sheet)
   const nk={},lt={};let miss=0;for(const t of mine){const d=mistakeDetails(t);d.nikud.forEach(n=>nk[n]=(nk[n]||0)+1);d.letter.forEach(x=>lt[x]=(lt[x]||0)+1);miss+=d.missing;}
   const top=(o,k)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,k);
   const nkTop=top(nk,4),ltTop=top(lt,4);
-  const skills=LEVELS.map(l=>{const t=by.get(l.id),[label,cl]=statusOf(t?.score);
-    return `<tr><td><b>${esc(l.n)}</b></td><td>${esc(l.d)} <span class="rp-he">${l.ex!=='—'?esc(l.ex):''}</span></td>
-      <td><span class="rp-chip rp-${cl}">${label}</span></td><td>${t?t.score+'%':''}${best.get(l.id)!=null&&best.get(l.id)!==t?.score?` (best ${best.get(l.id)}%)`:''}</td><td>${t?fmtDate(t.created_at):''}</td></tr>`;}).join('');
-  const rows=mine.slice(-12).reverse().map(t=>{const d=mistakeDetails(t),[label,cl]=statusOf(t.score);
-    return `<tr><td>${fmtDate(t.created_at)}${t.duration?`<br><span class="muted">⏱ ${readTime(t)}</span>`:''}</td><td class="${t.level?'':'rp-he'}">${esc(t.passage_title)}</td><td><span class="rp-chip rp-${cl}">${t.score!=null?t.score+'%':'—'}</span></td>
-      <td>${d.nikud.length} nikud · ${d.letter.length} letter · ${d.missing} missing</td>
-      <td class="no-print" style="white-space:nowrap"><button class="btn rp-small" type="button" data-ws="${t.id}">Worksheet</button> <button class="btn rp-small no" type="button" data-del="${t.id}">Delete</button></td></tr>
+  const missed=[...new Set(['l1','l2','l3'].flatMap(id=>(by.get(id)?.letters_missed||'').split(',').map(x=>x.trim()).filter(Boolean)))];
+  const wsLetters=ltTop.length?ltTop.slice(0,3).map(([x])=>x):missed.map(x=>x[0]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,3);
+  const rows=mine.slice(-12).reverse().map(t=>{const d=mistakeDetails(t),cl=t.level?colorFor(t.level,t,passed):(t.score!=null?statusOf(t.score)[1]:'t');
+    const what=(t.teacher_marks||[]).length?`${d.nikud.length} nikud · ${d.letter.length} letter · ${d.missing} missing`:t.errors!=null?`${t.errors} error${t.errors===1?'':'s'}`:'';
+    return `<tr><td>${fmtDate(t.created_at)}${t.duration?`<br><span class="muted">⏱ ${readTime(t)}</span>`:''}</td><td class="rp-he" dir="rtl">${esc(t.level?.title||t.passage_title)}</td><td><span class="rp-chip rp-${cl}">${esc(markOf(t))||'—'}</span></td>
+      <td>${what}${t.source==='old-sheet'?` <span class="muted">${what?'· ':''}old sheet</span>`:''}</td>
+      <td class="no-print" style="white-space:nowrap">${t.passage_text?`<button class="btn rp-small" type="button" data-ws="${t.id}">Worksheet</button> `:''}<button class="btn rp-small no" type="button" data-del="${t.id}">Delete</button></td></tr>
       <tr id="ws-${t.id}" hidden><td colspan="5" class="rp-ws"></td></tr>`;}).join('');
   $('rp-card').innerHTML=`
     <div class="rp-head"><div><h2 style="margin:0">${esc(s?.name||'')}</h2><p class="muted" style="margin:2px 0">${esc(c?.name||'')} · Kriah report · ${fmtDate(Date.now())}</p></div>
       <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-share-report="1">Copy link for parents</button>
       <button class="btn primary" type="button" onclick="window.print()">Print / Save as PDF</button></div></div>
-    <p class="rp-big">${h?`Now working on: דרגא ${esc(h.n)}${h.p?' · '+esc(h.p):''} — ${esc(h.d)}`:'All dargas passed ✓'}</p>
-    <div class="rp-bar" title="${passed} of ${LEVELS.length}"><i style="width:${Math.round(100*passed/LEVELS.length)}%"></i></div>
-    <p class="muted" style="margin:0">${passed} of ${LEVELS.length} dargas passed</p>
+    <p class="rp-big">${h?`Now working on: <span class="rp-he" dir="rtl">${esc(h.title)}</span>`:'All dargas passed ✓'}</p>
+    <div class="rp-bar" title="${nPassed} of ${total}"><i style="width:${Math.round(100*nPassed/total)}%"></i></div>
+    <p class="muted" style="margin:0">${nPassed} of ${total} dargas passed</p>
+    <h3 class="rp-sec">Dargas</h3>
+    <div class="scroll"><table class="rp-dargas"><tr><th>Darga</th><th>Result</th><th>Correct</th><th>Fluency</th><th>Errors</th><th>Letters missed</th><th>Date</th></tr>${dargaTable(mine,passed)||'<tr><td colspan="7">No tests yet.</td></tr>'}</table></div>
     <h3 class="rp-sec">Tests <span class="muted" style="font-weight:400;font-size:.85rem">(newest first)</span></h3>
     <div class="scroll"><table><tr><th>Date</th><th>Read</th><th>Score</th><th>Mistakes</th><th class="no-print"></th></tr>${rows||'<tr><td colspan="5">No tests yet.</td></tr>'}</table></div>
     <h3 class="rp-sec">What to practice</h3>
-    <p style="margin:0">${nkTop.length?'Nikud mistakes: '+nkTop.map(([n,k])=>`<b>${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${ltTop.length?'Letter mistakes: '+ltTop.map(([n,k])=>`<b class="rp-he">${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${miss?`Skipped letters: ${miss}.`:''}${!nkTop.length&&!ltTop.length&&!miss?'No mistakes recorded yet.':''}</p>
+    <p style="margin:0">${missed.length?`Letters missed on the letter tests: <b class="rp-he">${esc(missed.join(', '))}</b>. `:''}${nkTop.length?'Nikud mistakes: '+nkTop.map(([n,k])=>`<b>${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${ltTop.length?'Letter mistakes: '+ltTop.map(([n,k])=>`<b class="rp-he">${esc(n)}</b> ×${k}`).join(', ')+'. ':''}${miss?`Skipped letters: ${miss}.`:''}${!missed.length&&!nkTop.length&&!ltTop.length&&!miss?'No mistakes recorded yet.':''}</p>
     <div class="no-print rp-wsbox">
       <h3 style="font-size:1rem;margin:14px 0 6px">Practice worksheet</h3>
       <div class="rp-chips">${Object.keys(NK).map(n=>`<label><input type="checkbox" value="${n}" data-wsn ${nkTop.slice(0,3).some(([x])=>x===n)?'checked':''}> ${n} <span class="rp-he">${NK_SHOW[n]}</span></label>`).join('')}</div>
       <div class="row" style="margin-top:8px">
-        <div><label class="f" for="ws-letters">Letters (optional)</label><input id="ws-letters" dir="rtl" style="width:9em" value="${esc(ltTop.slice(0,3).map(([x])=>x).join(' '))}"></div>
+        <div><label class="f" for="ws-letters">Letters (optional)</label><input id="ws-letters" dir="rtl" style="width:9em" value="${esc(wsLetters.join(' '))}"></div>
         <div><label class="f" for="ws-per">Words per section</label><select id="ws-per">${[4,8,12,16,20,24].map(n=>`<option${n===8?" selected":""}>${n}</option>`).join("")}</select></div>
         <button class="btn primary" type="button" data-ws-make="1">Create worksheet</button>
         <button class="btn" type="button" data-ws-test="1">Test with these words</button></div>
@@ -148,21 +199,19 @@ function drawCard(sid){
       <div><b>${mine.length}</b>tests taken</div>
       <div><b>${avg!=null?avg+'%':'—'}</b>average accuracy</div>
       <div><b>${recent.length>1?(trend>0?'▲ ':trend<0?'▼ ':'')+Math.abs(trend)+' pts':'—'}</b>trend (last ${recent.length} tests)</div>
-      <div><b>${mine.length?fmtDate(mine[mine.length-1].created_at):'—'}</b>last test</div></div>
-    <h3 class="rp-sec">All dargas</h3>
-    <div class="scroll"><table class="rp-skills"><tr><th>Darga</th><th>Skill</th><th>Status</th><th>Score</th><th>Tested</th></tr>${skills}</table></div>`;
-  card={name:s?.name||'',cls:c?.name||'',holding:h?`דרגא ${h.n}${h.p?' · '+h.p:''} — ${h.d}`:'All dargas passed',passed,total:LEVELS.length,avg,
-    skills:LEVELS.map(l=>{const t=by.get(l.id);return{n:l.n,d:l.d,ex:l.ex,st:statusOf(t?.score)[0],sc:t?.score??null};}),tests:mine};
+      <div><b>${mine.length?fmtDate(mine[mine.length-1].created_at):'—'}</b>last test</div></div>`;
+  card=summarize(sid);
   $('rp-card').hidden=false;$('rp-card').scrollIntoView({behavior:'smooth'});
-  document.querySelector('#rp-card [data-ws]')?.click();          // show the newest test's worksheet right away
+  document.querySelector('#rp-card [data-ws]')?.click();          // show the newest marked test's worksheet right away
 }
 
 function summarize(sid){const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id);
-  const mine=tests.filter(t=>t.student_id===sid),by=latestByLevel(mine),h=holding(by);
-  const passed=LEVELS.filter(l=>(by.get(l.id)?.score??-1)>=PASSING).length,scored=mine.filter(t=>t.score!=null);
-  return{s,name:s?.name||'',cls:c?.name||'',holding:h?`דרגא ${h.n}${h.p?' · '+h.p:''} — ${h.d}`:'All dargas passed',passed,total:LEVELS.length,
+  const mine=tests.filter(t=>t.student_id===sid),by=latestByLevel(mine),passed=passedFn(by),h=KB.SEQUENCE.find(l=>!passed(l.id));
+  const scored=mine.filter(t=>t.score!=null);
+  return{s,name:s?.name||'',cls:c?.name||'',holding:h?h.title:'All dargas passed',
+    passed:KB.SEQUENCE.filter(l=>passed(l.id)).length,total:KB.SEQUENCE.length,
     avg:scored.length?Math.round(scored.reduce((a,t)=>a+t.score,0)/scored.length):null,
-    skills:LEVELS.map(l=>{const t=by.get(l.id);return{n:l.n,d:l.d,ex:l.ex,st:statusOf(t?.score)[0],sc:t?.score??null};}),tests:mine};}
+    skills:GRID.map(l=>{const t=by.get(l.id);return{n:l.n,d:l.d,ex:l.ex,st:PARENT[colorFor(l,t,passed)],sc:t?.score??null};}),tests:mine};}
 async function reportPayload(sum){const list=[];for(const t of sum.tests.slice(-10).reverse())list.push(testPayload(t,null));          // parents see the marked reading, not the recording
   return{v:1,name:sum.name,cls:sum.cls,made:Date.now(),holding:sum.holding,passed:sum.passed,total:sum.total,avg:sum.avg,skills:sum.skills,tests:list};}
 // ---- Parent emails: designed HTML email, sent from the teacher's Gmail or pasted into Gmail ----
@@ -301,7 +350,7 @@ function practiceSyllable(mark,letter){                      // made-up practice
 async function practiceSections(sid,nikud,letters,per){
   let pools={};try{pools=await window.loadRealWords?.()||{};}catch{}
   const mine=tests.filter(t=>t.student_id===sid),h=holding(latestByLevel(mine));
-  const hold=!h?99:h.id==='sofi1'?13.5:h.id==='sofi2'?28:(+h.n||1);
+  const hold=!h?99:h.id==='sofi1'?13.5:h.id==='sofi2'?28:(h.num||1);
   const allowed=[...new Set(Object.entries(pools).filter(([k])=>(POOL_LEVEL[k]??99)<=Math.max(hold,4)).flatMap(([,v])=>v))];
   const sections=[];
   for(const n of nikud){const m=NK[n];const real=shuf(allowed.filter(w=>w.includes(m))).slice(0,per);
