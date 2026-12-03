@@ -9,3 +9,8 @@ alter table students add column if not exists system_id text;
 
 -- No two boys may have the same System Id (boys without one yet are allowed).
 create unique index if not exists students_system_id_key on students (system_id) where system_id is not null;
+
+-- Hebrew names, spelled exactly as on the old marking sheet. Teachers see these; the English
+-- name (students.name) and the System Id stay behind the scenes.
+alter table students add column if not exists first_he text;
+alter table students add column if not exists last_he text;
