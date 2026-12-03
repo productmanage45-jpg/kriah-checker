@@ -313,7 +313,8 @@ async function practiceSections(sid,nikud,letters,per){
   return sections;}
 function wsChoice(){const nikud=[...$('rp-card').querySelectorAll('[data-wsn]:checked')].map(i=>i.value);
   const letters=[...new Set(($('ws-letters').value||'').replace(/[^\u05D0-\u05EA]/g,' ').split(/\s+/).filter(Boolean).map(x=>x[0]))];
-  const per=Math.min(24,Math.max(4,Math.ceil((+$('ws-per').value||8)/4)*4));   // always full rows of 4return{nikud,letters,per};}
+  const per=Math.min(24,Math.max(4,Math.ceil((+$('ws-per').value||8)/4)*4));   // always full rows of 4
+  return{nikud,letters,per};}
 function openWorksheet(name,sections){
   const w=window.open('','_blank');if(!w){msg('Allow pop-ups for this site to open the worksheet.');return;}
   const cells=s=>s.words.map(x=>`<div class="c">${esc(x)}</div>`).join('');
