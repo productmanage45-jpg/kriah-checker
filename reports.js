@@ -136,7 +136,7 @@ function drawCard(sid){
       <div class="rp-chips">${Object.keys(NK).map(n=>`<label><input type="checkbox" value="${n}" data-wsn ${nkTop.slice(0,3).some(([x])=>x===n)?'checked':''}> ${n} <span class="rp-he">${NK_SHOW[n]}</span></label>`).join('')}</div>
       <div class="row" style="margin-top:8px">
         <div><label class="f" for="ws-letters">Letters (optional)</label><input id="ws-letters" dir="rtl" style="width:9em" value="${esc(ltTop.slice(0,3).map(([x])=>x).join(' '))}"></div>
-        <div><label class="f" for="ws-per">Words per section</label><input id="ws-per" type="number" min="4" max="30" value="8" style="width:6em"></div>
+        <div><label class="f" for="ws-per">Words per section</label><select id="ws-per">${[4,8,12,16,20,24].map(n=>`<option${n===8?" selected":""}>${n}</option>`).join("")}</select></div>
         <button class="btn primary" type="button" data-ws-make="1">Create worksheet</button>
         <button class="btn" type="button" data-ws-test="1">Test with these words</button></div>
     </div>
@@ -310,7 +310,7 @@ async function practiceSections(sid,nikud,letters,per){
   return sections;}
 function wsChoice(){const nikud=[...$('rp-card').querySelectorAll('[data-wsn]:checked')].map(i=>i.value);
   const letters=[...new Set(($('ws-letters').value||'').replace(/[^\u05D0-\u05EA]/g,' ').split(/\s+/).filter(Boolean).map(x=>x[0]))];
-  const per=Math.max(4,Math.min(30,+$('ws-per').value||8));return{nikud,letters,per};}
+  const per=Math.min(24,Math.max(4,Math.ceil((+$('ws-per').value||8)/4)*4));   // always full rows of 4return{nikud,letters,per};}
 function openWorksheet(name,sections){
   const w=window.open('','_blank');if(!w){msg('Allow pop-ups for this site to open the worksheet.');return;}
   const cells=s=>s.words.map(x=>`<div class="c">${esc(x)}</div>`).join('');
@@ -318,7 +318,7 @@ function openWorksheet(name,sections){
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
 <style>body{font-family:Rubik,sans-serif;margin:24px;color:#1f2a24}h1{font-size:1.4rem;margin:0}p{margin:4px 0 14px;color:#5b6b62}
 h2{font-size:1.05rem;margin:18px 0 8px;border-bottom:2px solid #24577a;padding-bottom:4px}
-.g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;direction:rtl}.c{border:1px solid #cfd8d1;border-radius:10px;padding:14px 6px;text-align:center;font:700 2.2rem/1.3 'Frank Ruhl Libre',serif}
+.g{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;direction:rtl}.g .c{flex:0 0 calc((100% - 30px)/4);box-sizing:border-box}.c{border:1px solid #cfd8d1;border-radius:10px;padding:14px 6px;text-align:center;font:700 2.2rem/1.3 'Frank Ruhl Libre',serif}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}button{font:600 1rem Rubik;padding:10px 16px;border-radius:10px;border:0;background:#24577a;color:#fff;cursor:pointer}
 @media print{button{display:none}body{margin:10mm}.c{break-inside:avoid}}</style></head><body>
 <div class="top"><div><h1>Kriah practice: ${esc(name)}</h1><p>${new Date().toLocaleDateString()} · Read each word clearly. Practice every day until it's easy.</p></div><button onclick="print()">Print</button></div>
