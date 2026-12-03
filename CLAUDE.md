@@ -4,7 +4,10 @@
 A static web app (GitHub Pages, no build step) for Kriah testing in Oholei Torah's pre-1א grade.
 Data lives in Supabase (`tests`, `students`, `classes`, `recordings`, `class_access`, `admins`, `shares`).
 - `school.html` — main app: teacher sign-in, roster, record a boy reading, AI checks it (onnxruntime-web model).
-- `core.js` — expected sounds per word (Chabad / Sefardi pronunciation). `levels.js` — the 28 dargas and test-word generator.
+- `core.js` — expected sounds per word (Chabad / Sefardi pronunciation). `levels.js` — the old random test-word generator (practice only now).
+- `dargas.js` — the official darga list and fixed test sheets, copied from the Kriah Test Generator spreadsheet (versions = sheet 1 / 2). Admin edits live in `test_banks` and replace them.
+- `banks.js` — shared darga logic (`window.KB`): sheets, each test's result (score / max / fluency / NA), colors, progress rules (§6.5). `wordlists.js` — admin **Word lists** tab: edit and print sheets. SQL in `sql/test-banks.sql`.
+- Tests store `level_id`, `bank_version`, `score`, `max_score`, `fluency`, `na`; `source='old-sheet'` rows are marks imported from the old sheet on 2026-12-03 (no recording).
 - `reports.js` — class overview, report cards, parent emails (Gmail), share links, practice worksheets.
 - `teachers.js` — admin vs teacher access. `progress.js` — AI accuracy tracking. `sounds.js` — sound trainer.
 - `emails.js` — admin **Emails** tab ported from the old sheet: settings, per-darga green/yellow/red/not-tested messages, parent + melamed emails, preview/send, log. Tables in `sql/email-system.sql`; setup in `docs/parent-emails-setup.md`.
