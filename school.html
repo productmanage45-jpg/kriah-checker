@@ -81,6 +81,16 @@ progress{width:min(100%,360px);accent-color:var(--accent)}
 #t-card.focus .rec-row{margin-top:2px}
 #t-card.focus #rec{width:64px;height:64px}
 #t-card.focus #t-full{display:none}
+#t-stage{position:relative}
+#t-stage.locked .verse{filter:blur(.3em);pointer-events:none;opacity:.55}
+#t-cover{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:0;border-radius:14px;cursor:pointer;
+  background:color-mix(in srgb,var(--card) 35%,transparent);color:var(--ink);font:600 clamp(1.2rem,3.5vw,1.8rem) Rubik,sans-serif}
+#t-cover span{display:inline-grid;place-items:center;width:84px;height:84px;border-radius:50%;background:var(--miss);color:#fff;font-size:2.2rem}
+#t-stage.locked #t-cover{display:flex}
+#t-card.focus #t-stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#save-ask{border:1px solid var(--line);border-radius:18px;padding:22px;max-width:380px;background:var(--card);color:var(--ink);text-align:center}
+#save-ask::backdrop{background:rgba(0,0,0,.45)}
+#save-ask .rec-row{flex-direction:column;align-items:stretch}#save-ask .btn{min-height:46px}
 .focus-head{justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
 body.focus-lock{overflow:hidden}
 .welcome{text-align:center;max-width:620px;margin:28px auto 22px}
@@ -163,9 +173,10 @@ body.focus-lock{overflow:hidden}
       <li><i style="background:var(--blue-bg)"></i>Press and hold: letter missing</li>
       <li>Tap again to remove</li>
     </ul>
-    <div id="t-verse" class="verse" lang="he"></div>
+    <div id="t-stage" class="locked"><div id="t-verse" class="verse" lang="he"></div>
+      <button id="t-cover" type="button"><span>●</span>Press record to begin</button></div>
     <div class="rec-row">
-      <button id="rec" type="button">Start</button><span id="timer"></span>
+      <button id="rec" type="button">● Record</button><span id="timer"></span>
       <button class="btn" id="t-clear" type="button">Clear marks</button>
       <button class="btn" id="t-na" type="button" title="Save NA: he has not been tested on this darga yet">NA</button>
       <button class="btn primary" id="t-full" type="button">Full screen</button>
@@ -178,6 +189,11 @@ body.focus-lock{overflow:hidden}
     <p id="t-result" style="text-align:center;font-weight:600;margin:8px 0 0"></p>
     <p class="muted" style="text-align:center" id="t-count-marks"></p>
   </div>
+  <dialog id="save-ask"><h3 style="margin:0 0 6px">Save this test?</h3>
+    <p class="muted" style="margin:0 0 12px" id="save-ask-who">This test is not saved yet.</p>
+    <div class="rec-row"><button class="btn primary" id="sa-save" type="button">Save test, then next student</button>
+      <button class="btn no" id="sa-skip" type="button">Don't save, next student</button>
+      <button class="btn" id="sa-back" type="button">Go back</button></div></dialog>
 </section>
 
 <!-- Review -->
@@ -425,7 +441,7 @@ function drawTest(){const v=$('t-verse'),grid=isDarga()&&curSheet;
 function showResult(){const el=$('t-result');if(!isDarga()||!curSheet){el.textContent='';return;}
   const r=KB.liveResult(curText,tMarks,readSecs),unit=curSheet.level.kind==='letters'?'letters':'words';
   el.textContent=`Score ${r.correct}/${r.total}`+(r.fluency!=null?` · ${r.fluency} ${unit} a minute`:'')+(readSecs?` · read in ${fmtTime(readSecs)}`:'');}
-function updateSave(){$('t-save').disabled=saving||timing||!readSecs||(!!recorder&&!blob)||!$('t-student').value||!passageText();}
+function updateSave(){$('t-stage').classList.toggle('locked',!timing&&!readSecs);$('t-save').disabled=saving||timing||!readSecs||(!!recorder&&!blob)||!$('t-student').value||!passageText();}
 enableMarking($('t-verse'),()=>tMarks,drawTest);
 $('t-custom').oninput=()=>{tMarks.clear();drawTest();};
 // Full-screen testing: bigger letters, easier to tap.
@@ -453,7 +469,7 @@ $('rec').onclick=async()=>{
   else msg('The microphone is blocked, so only the timer is running. Mark mistakes as he reads, and press Stop when he finishes.');
 };
 function stopTiming(){timing=false;readSecs=Math.max(1,(Date.now()-recStart)/1000);clearInterval(tick);
-  $('rec').classList.remove('on');$('rec').textContent='Start again';
+  $('rec').classList.remove('on');$('rec').textContent='Record again';
   if(recorder&&recorder.state==='recording')recorder.stop();
   showResult();updateSave();msg(`Reading time: ${fmtTime(readSecs)}. Check the marks, then Save test.`);}
 $('t-save').onclick=async()=>{
@@ -484,9 +500,21 @@ $('t-na').onclick=async()=>{const sid=$('t-student').value;
   msg(`Saved NA ✓ ${$('t-student').selectedOptions[0].text}`);nextStudent();};
 function nextStudent(){if(recorder&&recorder.state==='recording'){const r=recorder;recorder=null;r.stop();}
   clearInterval(tick);timing=false;readSecs=null;recorder=null;
-  tMarks.clear();blob=null;$('t-play').hidden=true;$('timer').textContent='';$('rec').classList.remove('on');$('rec').textContent='Start';
+  tMarks.clear();blob=null;$('t-play').hidden=true;$('timer').textContent='';$('rec').classList.remove('on');$('rec').textContent='● Record';
   const el=$('t-student');if(el.value!=='training'&&el.selectedIndex<el.options.length-1)el.selectedIndex++;if(isDarga())newLevelWords();drawTest();refreshLock();}
-$('t-next').onclick=()=>{nextStudent();msg('');};
+// Safeguard 1: the words stay blurred until the teacher presses Record.
+$('t-cover').onclick=()=>$('rec').click();
+// Safeguard 2: "Next student" asks to save first if a test was started and not saved.
+const unsaved=()=>timing||!!readSecs||tMarks.size>0;
+$('t-next').onclick=()=>{if(!unsaved()){nextStudent();msg('');return;}
+  $('save-ask-who').textContent=`${$('t-student').selectedOptions[0]?.text||'This student'}: this test is not saved yet.`;$('save-ask').showModal();};
+$('sa-back').onclick=()=>$('save-ask').close();
+$('sa-skip').onclick=()=>{$('save-ask').close();nextStudent();msg('Test not saved.');};
+$('sa-save').onclick=async()=>{$('save-ask').close();
+  if(timing)stopTiming();
+  for(let i=0;i<30&&$('t-save').disabled&&!saving;i++)await new Promise(r=>setTimeout(r,100));   // wait for the recording to finish
+  if($('t-save').disabled){msg(!$('t-student').value?'Pick a student first, then Save test.':'Press Record and let him read first, then Save test.');return;}
+  $('t-save').click();};
 
 // ===== Classes =====
 async function drawClasses(){await loadRoster();
