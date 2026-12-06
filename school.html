@@ -82,10 +82,11 @@ progress{width:min(100%,360px);accent-color:var(--accent)}
 #t-card.focus #rec{width:64px;height:64px}
 #t-card.focus #t-full{display:none}
 #t-stage{position:relative}
-#t-stage.locked .verse{filter:blur(.3em);pointer-events:none;opacity:.55}
-#t-cover{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:0;border-radius:14px;cursor:pointer;
-  background:color-mix(in srgb,var(--card) 35%,transparent);color:var(--ink);font:600 clamp(1.2rem,3.5vw,1.8rem) Rubik,sans-serif}
-#t-cover span{display:inline-grid;place-items:center;width:84px;height:84px;border-radius:50%;background:var(--miss);color:#fff;font-size:2.2rem}
+#t-stage.locked .verse{filter:blur(.035em);pointer-events:none;opacity:.6}
+#t-cover{position:absolute;inset:0;display:none;align-items:center;justify-content:center;border:0;background:transparent;cursor:pointer;padding:0}
+#t-cover b{display:flex;align-items:center;gap:12px;width:100%;justify-content:center;padding:10px 14px;transform:rotate(-4deg);
+  background:color-mix(in srgb,var(--miss) 82%,transparent);color:#fff;font:600 clamp(1.2rem,3.5vw,1.9rem) Rubik,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#t-cover span{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:#fff;color:var(--miss);font-size:.9em}
 #t-stage.locked #t-cover{display:flex}
 #t-card.focus #t-stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 #save-ask{border:1px solid var(--line);border-radius:18px;padding:22px;max-width:380px;background:var(--card);color:var(--ink);text-align:center}
@@ -174,7 +175,7 @@ body.focus-lock{overflow:hidden}
       <li>Tap again to remove</li>
     </ul>
     <div id="t-stage" class="locked"><div id="t-verse" class="verse" lang="he"></div>
-      <button id="t-cover" type="button"><span>●</span>Press record to begin</button></div>
+      <button id="t-cover" type="button"><b><span>●</span>Press record to begin</b></button></div>
     <div class="rec-row">
       <button id="rec" type="button">● Record</button><span id="timer"></span>
       <button class="btn" id="t-clear" type="button">Clear marks</button>
