@@ -65,6 +65,8 @@ function fit(){const fs=wrap.classList.contains('fs');const k=stage.firstElement
   stage.style.transform=`scale(${s})`;stage.style.left=fs?Math.max(0,(innerWidth-W*s)/2)+'px':'0';
   if(!fs)wrap.style.height=Math.ceil(h*s)+'px';else wrap.style.height='';}
 addEventListener('resize',fit);
+// The test is first drawn while the sign-in page still hides it (width 0), so size it again once it shows
+let lastW=0;new ResizeObserver(()=>{const w=wrap.clientWidth;if(w!==lastW){lastW=w;if(w)fit();}}).observe(wrap);
 $('ka-full').onclick=()=>{const on=!wrap.classList.contains('fs');wrap.classList.toggle('fs',on);document.body.classList.toggle('focus-lock',on);
   $('ka-full').textContent=on?'Exit full screen':'Full screen';
   if(on){try{document.documentElement.requestFullscreen?.().catch(()=>{});}catch{}}else if(document.fullscreenElement)document.exitFullscreen?.();
@@ -267,18 +269,24 @@ async function loadClass(){S.cls=[];S.hist=[];if(!sb)return;const sid=$('t-stude
       if(!mine)break;const others={};for(const r of q.data)if(r.round===k&&r.fluency)others[r.student_id]=r.fluency;const v=Object.values(others);
       S.hist.push({fl:mine.fluency,avg:v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):mine.fluency});}}
   if(S.screen==='res')draw();}
-async function refreshHold(){if(!sb||!A)return;const sid=$('t-student').value,sel=$('ka-test');S.passed=new Set();S.holdN=1;
-  if(sid&&sid!=='training'){const r=await sb.from('tests_v2').select('test,color,round').eq('student_id',sid);
-    if(!r.error)for(const t of r.data)if((t.color==='green'||t.color==='yellow')&&(t.round||1)===1)S.passed.add(t.test);}
-  while(S.holdN<13&&S.passed.has('d'+S.holdN))S.holdN++;
+let holdReq=0;
+async function refreshHold(){if(!sb||!A)return;const sid=$('t-student').value,sel=$('ka-test'),req=++holdReq;S.passed=new Set();S.oldPassed=new Set();S.holdN=1;S.holdErr=false;
+  if(sid&&sid!=='training'){
+    const[r,o]=await Promise.all([sb.from('tests_v2').select('test,color,round,pct,created_at').eq('student_id',sid),sb.from('tests').select(KO.COLS).eq('student_id',sid)]);
+    if(req!==holdReq)return;                       // another boy was picked meanwhile
+    S.holdErr=!!(r.error||o.error);
+    const b=KO.boy(o.data,r.data);b.passed.forEach(n=>S.passed.add('d'+n));
+    S.oldPassed=new Set([...b.old.passed].filter(n=>!b.now.passed.has(n)));S.holdN=Math.min(13,b.hold);}
   [...sel.options].forEach(o=>{const n=/^d(\d+)$/.exec(o.value);const lock=n&&+n[1]>S.holdN&&!window.IS_ADMIN;o.disabled=lock;
-    o.textContent=(lock?'🔒 ':'')+o.dataset.label+(n&&S.passed.has(o.value)?' ✓':'');});
+    o.textContent=(lock?'🔒 ':'')+o.dataset.label+(n&&S.passed.has(o.value)?(S.oldPassed.has(+n[1])?' ✓ (old mark)':' ✓'):'');});
   if(sel.selectedOptions[0]?.disabled||sel.dataset.auto!=='0'){sel.value='d'+S.holdN;}
   pick();}
 function pick(){const v=$('ka-test').value;S.test=v;S.round=+$('ka-round').value||1;$('ka-round-box').hidden=v!=='d13';
   ACT.reset();const sid=$('t-student').value;
   $('ka-info').textContent=!sid||sid==='training'?'Pick a boy to start.':isRules()?'13 rules, 3 items each. Only the underlined part of each word can be marked.':
-    `He is holding on darga ${HEB[S.holdN]}.${+v.slice(1)>S.holdN?' (Admin: testing ahead.)':''} Green or yellow passes; red keeps it locked.`;
+    S.holdErr?'Could not load his earlier marks, so this may not be the darga he is holding. Check the internet connection and pick him again.':
+    S.passed.has('d13')&&S.holdN===13?'He passed all 13 dargas.':
+    `He is holding on darga ${HEB[S.holdN]}.${S.oldPassed.size?` Passed in the old system: ${[...S.oldPassed].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${+v.slice(1)>S.holdN?' (Admin: testing ahead.)':''} Green or yellow passes; red keeps it locked.`;
   loadClass();}
 async function save(){if(S.saved||!who())return;const sid=$('t-student').value,cid=$('t-class').value;const{data:u}=await sb.auth.getUser();
   let row={student_id:sid,class_id:cid,teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:S.marks,secs:Math.round(secs())};
