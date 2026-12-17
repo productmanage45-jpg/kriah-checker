@@ -33,20 +33,21 @@ const heName=n=>String(testOf('d'+n).name).replace(/[A-Za-z][A-Za-z ]*\(?|\)/g,'
 const title=(id,round)=>id==='rules'?'כְּלָלִים':`דרגא ${HEB[+id.slice(1)]} · ${heName(+id.slice(1))}`+((round||1)>1?` · פַּעַם ${HEB[round]}`:'');
 
 // What he got wrong: letters and nikud as lists (one entry per mistake), skips
-function mistakes(id,marks){const out={letter:[],nikud:[],skips:0},t=testOf(id);if(!t)return out;
-  t.items.forEach(it=>it.units.forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(!m||x.kind==='silent')return;
+const unitsOf=(it,ed)=>(ed&&ed[it.n])||it._orig||it.units;   // ed = the boxes that were changed when this test was taken
+function mistakes(id,marks,ed){const out={letter:[],nikud:[],skips:0},t=testOf(id);if(!t)return out;
+  t.items.forEach(it=>unitsOf(it,ed).forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(!m||x.kind==='silent')return;
     if(m.m){out.skips++;return;}if(m.l)out.letter.push(x.base);if(m.n&&x.v&&VOWEL[x.v])out.nikud.push(VOWEL[x.v][0]);}));
   return out;}
 function rulesOf(marks){return A.rules.rules.map((r,ri)=>{const oks=r.items.map((it,ii)=>it.every((w,wi)=>w.segments.every((g,si)=>!g.rule||!(marks||{})[`${ri}-${ii}-${wi}-${si}`])));
   return{r,oks,n:oks.filter(Boolean).length};});}
 
 const KEY=`<div class="kv-key"><span><b class="kh kv-l">בֶ</b>letter mistake</span><span><b class="kh kv-n">בֶ</b>nikud mistake</span><span><b class="kh kv-m">בֶ</b>skipped</span></div>`;
-function html(id,marks){marks=marks||{};
+function html(id,marks,ed){marks=marks||{};
   if(id==='rules')return `<div class="kv"><div class="kv-rules">${rulesOf(marks).map(({r,oks,n})=>`<div class="kv-rule${n<3?' bad':''}"><span class="no kh">${e(r.heb)}</span><span class="ws kh">${
     r.items.map((it,ii)=>`<span class="${oks[ii]?'':'x'}">${e(it.map(w=>w.text).join(' – '))}</span>`).join('')}</span><span class="sc">${n===3?'✓':n+'/3'}</span></div>`).join('')}</div></div>`;
   const t=testOf(id);if(!t)return '';const C=t.cfg;let h='';
   ['A','B','C','D'].forEach((p,pi)=>{const its=t.items.filter(x=>x.part===p);if(!its.length)return;const cols=C.cols[pi]??4;let tot=0,ok=0;
-    const cells=its.map(it=>{let bad=false;const us=it.units.map((x,i)=>{const m=marks[it.n+'-'+i]||{},wrong=x.kind!=='silent'&&(m.l||m.n||m.m);
+    const cells=its.map(it=>{let bad=false;const us=unitsOf(it,ed).map((x,i)=>{const m=marks[it.n+'-'+i]||{},wrong=x.kind!=='silent'&&(m.l||m.n||m.m);
         if(x.kind!=='silent'){tot++;if(!wrong)ok++;}if(wrong)bad=true;
         return `<span class="kv-u${x.kind==='silent'?' kv-s':''}${m.l?' kv-l':''}${m.n?' kv-n':''}${m.m?' kv-m':''}">${e(x.t)}</span>`;}).join('');
       return `<div class="kv-item${bad?' bad':''}"${it.span?` style="grid-column:span ${it.span}"`:''}><div class="kh" style="font-size:${u(C.fs)};white-space:nowrap">${us}</div></div>`;}).join('');

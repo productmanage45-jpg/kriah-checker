@@ -49,7 +49,7 @@ setup.appendChild(row);
 const wrap=document.createElement('div');wrap.className='ka-wrap';wrap.innerHTML='<div class="ka-stage" id="ka-stage"></div>';
 $('t-card').after(wrap);
 const bar=document.createElement('div');bar.className='ka-bar';
-bar.innerHTML=`<button class="btn" id="ka-full" type="button">Full screen</button><span class="muted" id="ka-note"></span><button class="btn" id="ka-next" type="button">Next student ›</button>`;
+bar.innerHTML=`<button class="btn" id="ka-full" type="button">Full screen</button><button class="btn" id="ka-print" type="button">Print paper test</button><span class="muted" id="ka-note"></span><button class="btn" id="ka-next" type="button">Next student ›</button>`;
 wrap.after(bar);
 const ask=document.createElement('dialog');ask.id='ka-ask';
 ask.innerHTML=`<h3 style="margin:0 0 6px">Save this test?</h3><p class="muted" style="margin:0 0 12px" id="ka-ask-who"></p>
@@ -147,7 +147,7 @@ function head(dargaHe,name){return `<div style="display:flex;align-items:center;
   <img src="${LOGO}" alt="Oholei Torah Pre-1A" style="width:58px;height:54px;object-fit:contain">
   <div style="flex:1;display:flex;flex-direction:column"><span class="he" style="font-size:15px;color:#6b7280">${e(dargaHe)}</span><span class="he" style="font-size:28px;color:#1e3a5f;line-height:1.2">${e(name)}</span></div>
   <div style="display:flex;align-items:center;gap:8px;border:1.5px solid #c9d2de;border-radius:10px;padding:8px 12px;min-width:170px"><span class="he" style="font-size:16px">שֵׁם</span><span class="he" style="font-size:18px;color:#1e3a5f;flex:1">${e(who())||'—'}</span></div>
-  ${!isRules()&&T().cfg.rounds?`<div style="display:flex;align-items:center;gap:3px;background:#eef2f7;border-radius:10px;padding:4px 8px"><span class="he" style="font-size:14px;color:#6b7280">פַּעַם</span><span class="he" style="font-size:17px;color:#fff;background:#1e3a5f;border-radius:8px;padding:2px 10px">${RL[S.round-1]}</span></div>`:''}
+  ${!isRules()&&T().cfg.rounds?`<div style="display:flex;align-items:center;gap:3px;background:#eef2f7;border-radius:10px;padding:4px 8px"><span class="he" style="font-size:14px;color:#6b7280">פַּעַם</span><select data-round aria-label="Round" ${S.screen==='start'?'':'disabled'} class="he" style="font:700 17px 'Frank Ruhl Libre',serif;color:#fff;background:#1e3a5f;border:none;border-radius:8px;padding:2px 6px;cursor:pointer">${RL.map((r,i)=>`<option value="${i+1}"${S.round===i+1?' selected':''}>${r}</option>`).join('')}</select></div>`:''}
   <div style="display:flex;align-items:center;gap:10px;background:#1e3a5f;border-radius:12px;padding:6px 8px 6px 14px">
     <span class="en" id="ka-clock" style="font-size:22px;font-weight:700;color:#fff;min-width:62px;text-align:center;direction:ltr">${clock(secs())}</span>
     <button data-act="timer" aria-label="Start or stop the timer" style="width:44px;height:44px;border-radius:10px;border:none;background:#fff;display:flex;align-items:center;justify-content:center">${S.running?'<svg width="18" height="18" viewBox="0 0 24 24" fill="#b91c1c"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>':'<svg width="18" height="18" viewBox="0 0 24 24" fill="#15803d"><path d="M7 4l13 8-13 8z"/></svg>'}</button></div></div>`;}
@@ -195,7 +195,7 @@ function resultsDarga(R,col,soft){const C=R.C,ico=(d)=>`<svg width="22" height="
     <div style="background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="he" style="font-size:18px;color:#c2410c">אוֹתִיּוֹת</span><span class="en" style="font-size:24px;font-weight:700;color:#c2410c;direction:ltr">${R.lPct??'–'}%</span></div><div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(R.le).map(([k,c])=>chip('#fff1e6','#9a3412',k,c)).join('')}</div></div>
     <div style="background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="he" style="font-size:18px;color:#1d4ed8">נְקוּדוֹת</span><span class="en" style="font-size:24px;font-weight:700;color:#1d4ed8;direction:ltr">${R.nPct==null?'–':R.nPct+'%'}</span></div><div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(R.ne).map(([k,c])=>chip('#eaf1ff','#1e40af','ב'+GLYPH[k],c)).join('')}</div></div>
     <div style="background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"><span class="he" style="font-size:18px;color:#4b5563">דִלּוּג</span><span class="en" style="font-size:30px;font-weight:700;color:#4b5563">${R.skips}</span></div></div>
-  <div style="background:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:8px">${ico('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/>')}<span class="he" style="font-size:18px;color:#1e3a5f">תִּרְגּוּל</span><span style="flex:1"></span><a class="en" href="booklets.pdf" target="_blank" rel="noopener" style="font-size:14px;color:#1e3a5f">Practice booklets (PDF)</a></div>
+  <div style="background:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:8px">${ico('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/>')}<span class="he" style="font-size:18px;color:#1e3a5f">תִּרְגּוּל</span><span style="flex:1"></span><a class="en" href="practice/d${String(+S.test.slice(1)).padStart(2,'0')}.pdf" target="_blank" rel="noopener" style="font-size:14px;color:#1e3a5f;${+S.test.slice(1)>12?'display:none':''}">Practice pages for this darga (PDF)</a></div>
     <div style="display:flex;flex-wrap:wrap;gap:10px">${R.practice.length?R.practice.map(p=>`<span style="display:inline-flex;align-items:center;gap:8px;border:1.5px solid #c9d2de;border-radius:12px;padding:6px 12px"><span class="en" style="display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:#1e3a5f;color:#fff;font-size:14px;font-weight:700;direction:ltr">${e(p.step)}</span><span class="he" style="font-size:24px">${e(p.g)}</span></span>`).join(''):'<span class="en" style="color:#6b7280">Nothing extra to practice.</span>'}</div></div>`;
   h+=classCard(R.fl)+progressCard(R.fl);
   h+=`<div style="margin-top:auto;display:flex;gap:12px;align-items:center">
@@ -253,7 +253,7 @@ function drawRules(){const R=A.rules.rules,RS_=rulesScore(),FS=40;let h=`<div cl
         <span class="en" style="font-size:14px;font-weight:700;padding:2px 10px;border-radius:999px;${pr.n===3?'background:#e5f4e4;color:#15803d':'background:#fdecdf;color:#9a3412'};direction:ltr">${pr.n===3?'✓':pr.n+'/3'}</span></div>`;}).join('')+`</div>`;
     const miss=RS_.per.map((p,i)=>({p,i})).filter(x=>x.p.n<3);
     h+=`<div style="background:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px"><span class="he" style="font-size:18px;color:#1e3a5f">כְּלָלִים לְתִרְגּוּל</span>`+
-      (miss.length?miss.map(({p,i})=>`<a href="rules-practice.pdf#page=${i+1}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;color:#111827;text-decoration:none"><span class="he" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:15px;background:#c2410c;color:#fff;font-size:16px">${e(p.r.heb)}</span><span class="en" style="flex:1">${e(p.r.name)}</span><span class="en" style="font-weight:700;color:#c2410c;direction:ltr">${p.n} / 3</span></a>`).join(''):'<span class="en" style="color:#6b7280">All 13 rules known.</span>')+`</div>
+      (miss.length?miss.map(({p,i})=>`<a href="practice/r${String(i+1).padStart(2,'0')}.pdf" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;color:#111827;text-decoration:none"><span class="he" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:15px;background:#c2410c;color:#fff;font-size:16px">${e(p.r.heb)}</span><span class="en" style="flex:1">${e(p.r.name)}</span><span class="en" style="font-weight:700;color:#c2410c;direction:ltr">${p.n} / 3</span></a>`).join(''):'<span class="en" style="color:#6b7280">All 13 rules known.</span>')+`</div>
      <div style="margin-top:auto;display:flex;gap:12px;align-items:center"><button data-act="back" style="height:52px;padding:0 22px;border-radius:12px;border:1.5px solid #c9d2de;background:#fff"><span class="he" style="font-size:19px;color:#374151">חֲזָרָה</span></button>
       <button data-act="save" ${S.saved||!who()?'disabled':''} style="height:52px;padding:0 30px;border-radius:12px;border:none;background:${S.saved?'#6b7280':'#15803d'}"><span class="he" style="font-size:20px;color:#fff">${S.saved?'נִשְׁמַר ✓':'שְׁמִירָה'}</span></button></div>`;}
   return h+'</div>';}
@@ -281,7 +281,7 @@ async function refreshHold(){if(!sb||!A)return;const sid=$('t-student').value,se
     o.textContent=(lock?'🔒 ':'')+o.dataset.label+(n&&S.passed.has(o.value)?(S.oldPassed.has(+n[1])?' ✓ (old mark)':' ✓'):'');});
   if(sel.selectedOptions[0]?.disabled||sel.dataset.auto!=='0'){sel.value='d'+S.holdN;}
   pick();}
-function pick(){const v=$('ka-test').value;S.test=v;S.round=+$('ka-round').value||1;$('ka-round-box').hidden=v!=='d13';
+function pick(){const v=$('ka-test').value;S.test=v;S.round=+$('ka-round').value||1;$('ka-round-box').hidden=true;
   ACT.reset();const sid=$('t-student').value;
   $('ka-info').textContent=!sid||sid==='training'?'Pick a boy to start.':isRules()?'13 rules, 3 items each. Only the underlined part of each word can be marked.':
     S.holdErr?'Could not load his earlier marks, so this may not be the darga he is holding. Check the internet connection and pick him again.':
@@ -297,6 +297,7 @@ async function save(){if(S.saved||!who())return;const sid=$('t-student').value,c
   if(blob){const ext=/mp4|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':'webm',path=`v2/${crypto.randomUUID()}.${ext}`;
     const up=await sb.storage.from('recordings').upload(path,blob,{contentType:blob.type||'audio/webm'});
     if(!up.error){row.audio_path=path;row.audio_type=blob.type||'audio/webm';}else console.warn('recording upload failed',up.error);}
+  if(!isRules()){const ed=window.KE?KE.forTest(S.test):{};if(Object.keys(ed).length)row.edits=ed;}
   const r=await sb.from('tests_v2').insert(row);
   if(r.error){console.error(r.error);msg(/tests_v2/.test(r.error.message||'')?'The new results table is not set up yet (run sql/tests-v2.sql).':'Could not save. Check the internet connection and try again.');return;}
   S.saved=true;const done=who();nextStudent();msg(`Saved ✓ ${done}. It waits for approval before anything goes to parents. Now: ${who()||'end of class'}.`);}
@@ -308,11 +309,15 @@ $('ka-a-skip').onclick=()=>{ask.close();nextStudent();msg('Test not saved.');};
 $('ka-a-save').onclick=()=>{ask.close();if(S.screen!=='res')ACT.finish();};
 $('ka-test').onchange=()=>{$('ka-test').dataset.auto='0';pick();};
 $('ka-round').onchange=()=>pick();
+stage.addEventListener('change',ev=>{if(ev.target.matches('[data-round]')&&S.screen==='start'){$('ka-round').value=ev.target.value;pick();}});
+$('ka-print').onclick=()=>window.KE?KE.printTest(S.test):window.open('paper/'+(isRules()?'rules':'d'+String(+S.test.slice(1)).padStart(2,'0'))+'.pdf','_blank');
+// pick up admins' latest box changes before each test
+const _pick=pick;pick=function(){_pick();if(window.KE&&A&&!isRules())KE.load().then(()=>{if(S.screen==='start'){KE.apply(A);draw();}}).catch(()=>{});};
 const oldStudent=$('t-student').onchange;$('t-student').onchange=e=>{oldStudent?.(e);$('ka-test').dataset.auto='1';refreshHold();};
 const oldClass=$('t-class').onchange;$('t-class').onchange=e=>{oldClass?.(e);$('ka-test').dataset.auto='1';refreshHold();};
 document.querySelectorAll('#nav [data-view=test]').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>{fit();refreshHold();},50)));
 
-fetch('assessments.json?v=1').then(r=>r.json()).then(j=>{A=j;
+fetch('assessments.json?v=1').then(r=>r.json()).then(async j=>{A=j;try{await window.KE?.load();KE.apply(A);}catch{}
   const sel=$('ka-test');
   for(let n=1;n<=13;n++){const t=A.tests['d'+String(n).padStart(2,'0')];const o=new Option('',`d${n}`);o.dataset.label=`דרגא ${t.darga_heb} · ${heName(t)}`;o.textContent=o.dataset.label;sel.add(o);}
   const o=new Option('','rules');o.dataset.label='כְּלָלִים · rules test';o.textContent=o.dataset.label;sel.add(o);

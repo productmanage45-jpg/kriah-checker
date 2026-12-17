@@ -136,7 +136,7 @@ function oldTable(sid){const list=oldOf(sid).filter(t=>t.source==='old-sheet'||K
 const tally=a=>Object.entries(a.reduce((o,x)=>(o[x]=(o[x]||0)+1,o),{})).sort((x,y)=>y[1]-x[1]);
 const glyph=n=>NK_SHOW[n]||'ב'+(Object.values(KV.VOWEL).find(v=>v[0]===n)?.[1]||'');
 function detailHtml(t,others){
-  const d=KV.mistakes(t.test,t.marks),facts=[fmtDate(t.created_at)];
+  const d=KV.mistakes(t.test,t.marks,t.edits),facts=[fmtDate(t.created_at)];
   if(t.secs)facts.push('⏱ '+fmtTime(t.secs));
   if(isRules(t))facts.push(`${t.rules_known} of 13 rules known`);
   else{facts.push(`${t.correct} of ${t.total} sounds correct`);if(t.fluency)facts.push(`${t.fluency}/min`);facts.push(`letters ${t.letter_pct}%`);if(t.nikud_pct!=null)facts.push(`nikud ${t.nikud_pct}%`);if(t.skips)facts.push(`${t.skips} skipped`);}
@@ -144,9 +144,9 @@ function detailHtml(t,others){
   const lt=tally(d.letter),nk=tally(d.nikud),steps=(t.practice||[]).filter(p=>p&&p.step),rules=isRules(t)?KV.rulesOf(t.marks).map((x,i)=>({...x,i})).filter(x=>x.n<3):[];
   return `<div class="rp-dhead">${facts.map(esc).join(' · ')}</div>
     ${lt.length||nk.length?`<div class="rp-dsec"><b>Missed</b><div class="rp-lchips">${[...lt.map(([x,k])=>[x,k]),...nk.map(([x,k])=>[glyph(x),k])].map(([x,k])=>`<span>${esc(x)}${k>1?` <small class="muted" dir="ltr">×${k}</small>`:''}</span>`).join('')}</div></div>`:''}
-    ${steps.length?`<div class="rp-dsec"><b>To practice</b> <a class="no-print" href="booklets.pdf" target="_blank" rel="noopener">Practice booklets (PDF)</a><div class="rp-steps">${steps.map(p=>`<span>Step ${esc(p.step)} <bdi class="rp-he">${esc(p.g||'')}</bdi></span>`).join('')}</div></div>`:''}
-    ${rules.length?`<div class="rp-dsec"><b>Rules to practice</b><div class="rp-steps">${rules.map(x=>`<span><a href="rules-practice.pdf#page=${x.i+1}" target="_blank" rel="noopener"><bdi class="rp-he">${esc(x.r.heb)}</bdi> ${esc(x.r.name)}</a></span>`).join('')}</div></div>`:''}
-    <div class="rp-dsec"><b>The test as he read it</b><div class="rp-sheet">${KV.html(t.test,t.marks)}</div><audio controls preload="none" hidden></audio></div>
+    ${steps.length?`<div class="rp-dsec"><b>To practice</b> ${+t.test.slice(1)<=12?`<a class="no-print" href="practice/d${String(+t.test.slice(1)).padStart(2,'0')}.pdf" target="_blank" rel="noopener">Practice pages for this darga (PDF)</a>`:''}<div class="rp-steps">${steps.map(p=>`<span>Step ${esc(p.step)} <bdi class="rp-he">${esc(p.g||'')}</bdi></span>`).join('')}</div></div>`:''}
+    ${rules.length?`<div class="rp-dsec"><b>Rules to practice</b><div class="rp-steps">${rules.map(x=>`<span><a href="practice/r${String(x.i+1).padStart(2,'0')}.pdf" target="_blank" rel="noopener"><bdi class="rp-he">${esc(x.r.heb)}</bdi> ${esc(x.r.name)}</a></span>`).join('')}</div></div>`:''}
+    <div class="rp-dsec"><b>The test as he read it</b><div class="rp-sheet">${KV.html(t.test,t.marks,t.edits)}</div><audio controls preload="none" hidden></audio></div>
     <div class="rec-row no-print" style="justify-content:flex-start">
       ${window.IS_ADMIN&&t.status==='approved'?`<button class="btn rp-small" type="button" data-share-test="${t.id}">Copy link for parents</button>`:''}
       ${d.letter.length||d.nikud.length?`<button class="btn rp-small" type="button" data-ws-from="${t.id}">Practice worksheet from these mistakes</button>`:''}
@@ -159,7 +159,7 @@ async function openDetail(slot,id){const t=news.find(x=>x.id===id);if(!t||!slot)
 
 function drawCard(sid){
   student=sid;const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id),b=boyOf(sid),mine=newOf(sid),n=Math.min(13,[...b.passed].length);
-  const all={letter:[],nikud:[],skips:0};for(const t of mine){const d=KV.mistakes(t.test,t.marks);all.letter.push(...d.letter);all.nikud.push(...d.nikud);all.skips+=d.skips;}
+  const all={letter:[],nikud:[],skips:0};for(const t of mine){const d=KV.mistakes(t.test,t.marks,t.edits);all.letter.push(...d.letter);all.nikud.push(...d.nikud);all.skips+=d.skips;}
   const lt=tally(all.letter).slice(0,4),nk=tally(all.nikud).slice(0,4);
   const missed=[...new Set(oldOf(sid).flatMap(t=>(t.letters_missed||'').split(',').map(x=>x.trim()).filter(Boolean)))];
   const wsLetters=(lt.length?lt.map(([x])=>x):missed.map(x=>x[0])).filter((x,i,a)=>a.indexOf(x)===i).slice(0,3);
@@ -194,7 +194,7 @@ function drawCard(sid){
 }
 
 // ---- What parents get: approved results only ----
-const testPayload=t=>({v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,
+const testPayload=t=>({v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,
   steps:(t.practice||[]).filter(p=>p&&p.step)});
 function payload(sid,only){const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id),ok=only?[only]:newOf(sid).filter(t=>t.status==='approved');
   const base={v:2,name:studentLabel(s),cls:c?.name||'',made:Date.now(),tests:ok.slice(-10).reverse().map(testPayload)};if(only)return base;
@@ -273,7 +273,7 @@ $('rp-card').addEventListener('click',async e=>{
   if(op){const slot=$('slot-'+op.dataset.slot),was=!slot.hidden;          // one test open at a time
     $('rp-card').querySelectorAll('tr.rp-slot').forEach(x=>x.hidden=true);$('rp-card').querySelectorAll('tr.rp-open').forEach(x=>x.classList.remove('on'));
     if(!was){slot.hidden=false;op.classList.add('on');await openDetail(slot,op.dataset.open);}return;}
-  if(wf){const t=news.find(x=>x.id===wf.dataset.wsFrom);if(!t)return;const d=KV.mistakes(t.test,t.marks),nk=new Set(d.nikud);
+  if(wf){const t=news.find(x=>x.id===wf.dataset.wsFrom);if(!t)return;const d=KV.mistakes(t.test,t.marks,t.edits),nk=new Set(d.nikud);
     $('rp-card').querySelectorAll('[data-wsn]').forEach(i=>i.checked=nk.has(i.value));$('ws-letters').value=[...new Set(d.letter)].slice(0,4).join(' ');
     $('rp-card').querySelector('.rp-wsbox').scrollIntoView({behavior:'smooth',block:'center'});msg('Worksheet set from this test. Press Create worksheet.');return;}
   if(st){const t=news.find(x=>x.id===st.dataset.shareTest);msg('Preparing link…');await share(payload(student,t));return;}

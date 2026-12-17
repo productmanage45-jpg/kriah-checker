@@ -49,7 +49,7 @@ details.old[open] summary{margin-bottom:8px}
 <body>
 <div class="wrap" id="app"><div class="card"><p>Loading…</p></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="testview.js?v=1"></script>
+<script src="testview.js?v=2"></script>
 <script>
 const SUPABASE_URL='https://jdbetusvkpewmockmbds.supabase.co',SUPABASE_KEY='sb_publishable_iVQxmXnpLDBEYmanNDtlqQ_2C4y2uQf';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -73,10 +73,11 @@ async function decode(code){const b=atob(code.replace(/-/g,'+').replace(/_/g,'/'
     <p class="muted" style="margin:6px 0 0">${esc(d.cls)} · Kriah report · ${fmt(d.made)}</p></div><button class="btn" onclick="print()">Print</button></div>`;
   if(d.holding){html+=`<p class="big">Now working on: <bdi>${esc(d.holding)}</bdi></p><div class="bar"><i style="width:${Math.round(100*d.passed/d.total)}%"></i></div>
     <p class="muted" style="margin:0">${d.passed} of ${d.total} dargas passed${d.avg!=null?` · average accuracy ${d.avg}%`:''}</p>`;}
+  if(d.classFluency&&d.tests?.[0]?.fluency)html+=`<p class="muted" style="margin:6px 0 0">Reading speed: <b>${d.tests[0].fluency}</b> correct sounds a minute · class average <b>${esc(d.classFluency)}</b></p>`;
   html+='</div>';
   const tests=[...d.tests].sort((x,y)=>new Date(y.date)-new Date(x.date));
   const MEAN={green:['c-m','Green · mastered'],yellow:['c-n','Yellow · passed, please practice'],red:['c-x','Red · he will practice and read it again']};
-  const body=t=>{if(t.v2)return `${t.steps.length&&t.color!=='green'?`<p style="margin:6px 0"><b>To practice:</b> booklet step${t.steps.length>1?'s':''} ${esc([...new Set(t.steps.map(s=>s.step))].join(', '))} · <a href="booklets.pdf" target="_blank" rel="noopener">Open the booklets</a></p>`:''}<div style="background:#f4f6f9;color:#111827;border-radius:14px;padding:8px 12px 14px">${KV.html(t.test,t.marks)}</div>`;
+  const body=t=>{if(t.v2)return `${t.steps.length&&t.color!=='green'?`<p style="margin:6px 0"><b>To practice:</b> booklet step${t.steps.length>1?'s':''} ${esc([...new Set(t.steps.map(s=>s.step))].join(', '))} ${+t.test.slice(1)<=12?` · <a href="practice/d${String(+t.test.slice(1)).padStart(2,'0')}.pdf" target="_blank" rel="noopener">Open the practice pages</a>`:''}</p>`:''}${t.test==='rules'?(()=>{const miss=KV.rulesOf(t.marks).map((x,i)=>({...x,i})).filter(x=>x.n<3);return miss.length?`<p style="margin:6px 0"><b>Rules to practice:</b> ${miss.map(x=>`<a href="practice/r${String(x.i+1).padStart(2,'0')}.pdf" target="_blank" rel="noopener"><bdi class="he">${esc(x.r.heb)}</bdi> ${esc(x.r.name)}</a>`).join(' · ')}</p>`:'';})():''}<div style="background:#f4f6f9;color:#111827;border-radius:14px;padding:8px 12px 14px">${KV.html(t.test,t.marks,t.edits)}</div>`;
     const isList=/^דרגא/.test(t.title);return `<ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
       ${verse(t.text,t.marks,isList)}${t.audio?`<audio controls preload="none" src="${esc(t.audio)}"></audio>`:''}`;};
   const head=t=>{if(t.v2){const rules=t.test==='rules',later=t.round>1,[c,m]=MEAN[t.color]||['c-t',''];return `<div><h2 class="he" style="margin:0"><bdi>${esc(KV.title(t.test,t.round))}</bdi></h2><p class="muted" style="margin:2px 0">${fmt(t.date)} · ${rules?`${t.rules_known} of 13 rules known`:`${t.correct} of ${t.total} sounds correct`}${t.fluency?` · ${t.fluency} correct sounds a minute`:''}</p></div><span class="chip ${rules||later?'c-t':c}">${rules?t.rules_known+'/13':t.pct+'%'}${rules||later?'':' · '+m}</span>`;}
