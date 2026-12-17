@@ -1,0 +1,56 @@
+// ===== Draws a finished assessment with its marks, as on the tablet (Reports, parent pages) =====
+// Sizes are in cqw, so the 834px design scales to whatever box it is put in.
+(function(){
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const HEB=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג'];
+const VOWEL={CHAT:['chataf','ֲ'],K:['komatz','ָ'],P:['patach','ַ'],T:['tzeirei','ֵ'],S:['segol','ֶ'],SH:['sheva','ְ'],CH:['cholam','ֹ'],HI:['chirik','ִ'],KU:['kubutz','ֻ']};
+const W=782,u=px=>(100*px/W).toFixed(3)+'cqw';
+const css=document.createElement('style');css.textContent=`
+.kv{container-type:inline-size;direction:rtl;color:#111827;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.kv *{box-sizing:border-box}.kv .kh{font-family:'Frank Ruhl Libre','Times New Roman',serif;font-weight:700}
+.kv-part{display:flex;justify-content:space-between;align-items:baseline;margin:${u(14)} 0 ${u(6)};color:#6b7280;font-size:max(12px,${u(17)})}
+.kv-grid{display:grid;gap:${u(8)}}
+.kv-item{display:flex;justify-content:center;align-items:center;background:#fff;border:1.5px solid #d5dbe4;border-radius:${u(12)};padding:${u(3)} ${u(4)};min-width:0}
+.kv-item.bad{border-color:#f97316}
+.kv-u{display:inline-block;border-radius:${u(6)};padding:0 ${u(1)};line-height:1.22}
+.kv-l{background:linear-gradient(to bottom,rgba(249,115,22,.35) 0 50%,transparent 50%);color:#c2410c}
+.kv-n{background:linear-gradient(to bottom,transparent 0 50%,rgba(59,130,246,.32) 50%)}
+.kv-l.kv-n{background:linear-gradient(to bottom,rgba(249,115,22,.35) 0 50%,rgba(59,130,246,.32) 50%)}
+.kv-m{background:#e5e7eb;outline:1.5px dashed #6b7280;color:#8b919b}.kv-s{color:#9ca3af}
+.kv-key{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:center;font-size:.85rem;color:#4b5563;direction:ltr;margin:6px 0}
+.kv-key b{font-size:1.25rem;border-radius:5px;padding:0 5px;margin-right:5px;display:inline-block;line-height:1.3;color:#111827}
+.kv-rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.kv-rule{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #d5dbe4;border-radius:12px;padding:6px 10px}.kv-rule.bad{border-color:#f97316}
+.kv-rule .no{flex:none;width:28px;height:28px;border-radius:14px;background:#1e3a5f;color:#fff;display:grid;place-items:center}.kv-rule.bad .no{background:#c2410c}
+.kv-rule .ws{flex:1;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:1.35rem}.kv-rule .x{color:#c2410c}
+.kv-rule .sc{font:700 .85rem Rubik,sans-serif;direction:ltr;color:#15803d}.kv-rule.bad .sc{color:#9a3412}`;
+document.head.append(css);
+
+let A=null,loading=null;
+const load=()=>A?Promise.resolve(A):loading||(loading=fetch('assessments.json?v=1').then(r=>{if(!r.ok)throw new Error('assessments.json');return r.json();}).then(j=>A=j).catch(err=>{loading=null;throw err;}));
+const testOf=id=>{const m=/^d(\d+)$/.exec(id||'');return m?A.tests['d'+m[1].padStart(2,'0')]:null;};
+const heName=n=>String(testOf('d'+n).name).replace(/[A-Za-z][A-Za-z ]*\(?|\)/g,'').trim();
+const title=(id,round)=>id==='rules'?'כְּלָלִים':`דרגא ${HEB[+id.slice(1)]} · ${heName(+id.slice(1))}`+((round||1)>1?` · פַּעַם ${HEB[round]}`:'');
+
+// What he got wrong: letters and nikud as lists (one entry per mistake), skips
+function mistakes(id,marks){const out={letter:[],nikud:[],skips:0},t=testOf(id);if(!t)return out;
+  t.items.forEach(it=>it.units.forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(!m||x.kind==='silent')return;
+    if(m.m){out.skips++;return;}if(m.l)out.letter.push(x.base);if(m.n&&x.v&&VOWEL[x.v])out.nikud.push(VOWEL[x.v][0]);}));
+  return out;}
+function rulesOf(marks){return A.rules.rules.map((r,ri)=>{const oks=r.items.map((it,ii)=>it.every((w,wi)=>w.segments.every((g,si)=>!g.rule||!(marks||{})[`${ri}-${ii}-${wi}-${si}`])));
+  return{r,oks,n:oks.filter(Boolean).length};});}
+
+const KEY=`<div class="kv-key"><span><b class="kh kv-l">בֶ</b>letter mistake</span><span><b class="kh kv-n">בֶ</b>nikud mistake</span><span><b class="kh kv-m">בֶ</b>skipped</span></div>`;
+function html(id,marks){marks=marks||{};
+  if(id==='rules')return `<div class="kv"><div class="kv-rules">${rulesOf(marks).map(({r,oks,n})=>`<div class="kv-rule${n<3?' bad':''}"><span class="no kh">${e(r.heb)}</span><span class="ws kh">${
+    r.items.map((it,ii)=>`<span class="${oks[ii]?'':'x'}">${e(it.map(w=>w.text).join(' – '))}</span>`).join('')}</span><span class="sc">${n===3?'✓':n+'/3'}</span></div>`).join('')}</div></div>`;
+  const t=testOf(id);if(!t)return '';const C=t.cfg;let h='';
+  ['A','B','C','D'].forEach((p,pi)=>{const its=t.items.filter(x=>x.part===p);if(!its.length)return;const cols=C.cols[pi]??4;let tot=0,ok=0;
+    const cells=its.map(it=>{let bad=false;const us=it.units.map((x,i)=>{const m=marks[it.n+'-'+i]||{},wrong=x.kind!=='silent'&&(m.l||m.n||m.m);
+        if(x.kind!=='silent'){tot++;if(!wrong)ok++;}if(wrong)bad=true;
+        return `<span class="kv-u${x.kind==='silent'?' kv-s':''}${m.l?' kv-l':''}${m.n?' kv-n':''}${m.m?' kv-m':''}">${e(x.t)}</span>`;}).join('');
+      return `<div class="kv-item${bad?' bad':''}"${it.span?` style="grid-column:span ${it.span}"`:''}><div class="kh" style="font-size:${u(C.fs)};white-space:nowrap">${us}</div></div>`;}).join('');
+    h+=`<div class="kv-part"><span class="kh">${HEB[pi+1]}</span><span dir="ltr">${ok} / ${tot}</span></div><div class="kv-grid" style="grid-template-columns:repeat(${cols||60},minmax(0,1fr))">${cells}</div>`;});
+  return KEY+`<div class="kv">${h}</div>`;}
+window.KV={load,get A(){return A;},HEB,VOWEL,title,heName,mistakes,rulesOf,html};
+})();

@@ -14,6 +14,8 @@ Data lives in Supabase (`tests`, `students`, `classes`, `recordings`, `class_acc
 - **`v2` branch = the new system test copy** (Rabbi Greenfeld's 13 dargas; kriah-checker-v2.vercel.app). Work on it there; never merge to `main` until the user says so. It uses the same live database.
   - `assess.js` — new Test screen from `assessments.json`; saves to `tests_v2` (`sql/tests-v2.sql`). `results-v2.js` — Results tab: approvals and where each boy is holding.
   - `oldmarks.js` (`window.KO`) — reads the old marks in `tests` and converts them to the new darga numbers on the fly; never writes to them. The table is `MAP` (Rabbi Greenfeld still has to confirm it).
+  - `reports.js` on this branch is rebuilt for the 13 dargas (reads `tests_v2` + converted old marks). Parent links are admin-only and hold approved results only. `testview.js` (`window.KV`) draws a marked test; also used by `share.html`.
+  - `legacy/fake-v2.js` — made-up boys for testing v2 on localhost without the real database.
 - `sql/` — SQL to run by hand in the Supabase SQL editor (the app can't change the schema itself).
 - `students.system_id` = the school's System Id (e.g. s2294272, from the school's student export); unique, hidden from teachers. Match boys by it, never by name (two boys can share a name).
 - `students.first_he` / `last_he` = the boy's Hebrew name, spelled exactly as on the old marking sheet. Teachers see these (`studentLabel()` in school.html); the English `name` stays behind the scenes and is still used in parent emails. Name tables and the Reports grid run right to left.

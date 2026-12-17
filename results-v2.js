@@ -27,15 +27,12 @@ btn.onclick=async()=>{document.querySelectorAll('main > section, .wrap > section
 const st2=document.createElement('style');st2.textContent=`#rv-hold th,#rv-hold td{text-align:center;padding:6px 5px;white-space:nowrap}#rv-hold th:first-child,#rv-hold td:first-child{text-align:right}
 .rv-c{display:inline-block;min-width:38px;padding:3px 5px;border-radius:7px;border:1.5px solid transparent;font-size:.85rem;color:#111827;unicode-bidi:isolate;direction:ltr}.rv-c.old{border:1.5px dashed #6b7280}
 .rv-green{background:#cdeccb}.rv-yellow{background:#fbeeb0}.rv-red{background:#f6c9c9}`;document.head.append(st2);
-// Every row of a table for some classes (Supabase returns at most 1000 rows at a time)
-async function allRows(table,cols,cid){const out=[];for(let i=0;;i+=1000){let q=sb.from(table).select(cols).not('student_id','is',null).order('id').range(i,i+999);
-  if(cid)q=q.in('student_id',students.filter(s=>s.class_id===cid).map(s=>s.id));const r=await q;if(r.error)throw r.error;out.push(...r.data);if(r.data.length<1000)return out;}}
 let holdReq=0;
 async function drawHold(){const req=++holdReq,cid=$('rv-class').value,T=$('rv-hold');$('rv-counts').textContent='';T.innerHTML='<tr><td class="muted">Loading…</td></tr>';
-  let olds,news;try{[olds,news]=await Promise.all([allRows('tests',KO.COLS,cid),allRows('tests_v2','student_id,test,color,round,pct,created_at',cid)]);}
+  let olds,news;try{const ids=cid?students.filter(s=>s.class_id===cid).map(s=>s.id):null;[olds,news]=await Promise.all([KO.rows('tests',KO.COLS,ids),KO.rows('tests_v2','student_id,test,color,round,pct,created_at',ids)]);}
   catch(err){console.error(err);if(req===holdReq)T.innerHTML='<tr><td>Could not load the marks.</td></tr>';return;}
   if(req!==holdReq)return;
-  const by=rows=>{const m={};for(const t of rows)(m[t.student_id]=m[t.student_id]||[]).push(t);return m;},o=by(olds),n=by(news),count={};
+  const o=KO.byBoy(olds),n=KO.byBoy(news),count={};
   let h='';for(const c of classes.filter(c=>!cid||c.id===cid)){const boys=students.filter(s=>s.class_id===c.id);if(!boys.length)continue;
     h+=`<tr><th>${e(c.name)}</th>${HEB.slice(1).map(x=>`<th>${x}</th>`).join('')}<th>מחזיק ב</th></tr>`;
     for(const s of boys){const b=KO.boy(o[s.id],n[s.id]);count[b.hold]=(count[b.hold]||0)+1;

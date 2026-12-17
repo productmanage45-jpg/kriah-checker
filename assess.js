@@ -66,7 +66,7 @@ function fit(){const fs=wrap.classList.contains('fs');const k=stage.firstElement
   if(!fs)wrap.style.height=Math.ceil(h*s)+'px';else wrap.style.height='';}
 addEventListener('resize',fit);
 // The test is first drawn while the sign-in page still hides it (width 0), so size it again once it shows
-let lastW=0;new ResizeObserver(()=>{const w=wrap.clientWidth;if(w!==lastW){lastW=w;if(w)fit();}}).observe(wrap);
+let lastW=0;new ResizeObserver(()=>{const w=wrap.clientWidth;if(w!==lastW){lastW=w;if(w)requestAnimationFrame(fit);}}).observe(wrap);
 $('ka-full').onclick=()=>{const on=!wrap.classList.contains('fs');wrap.classList.toggle('fs',on);document.body.classList.toggle('focus-lock',on);
   $('ka-full').textContent=on?'Exit full screen':'Full screen';
   if(on){try{document.documentElement.requestFullscreen?.().catch(()=>{});}catch{}}else if(document.fullscreenElement)document.exitFullscreen?.();

@@ -17,18 +17,22 @@ function convert(rows){
   const passed=new Set(),marks={};
   if((rows||[]).some(t=>t.source==='old-sheet'))for(const id of ASSUMED){passed.add(MAP[id]);marks[MAP[id]]={color:'green',res:null,old:HEB[MAP[id]],assumed:true};}
   for(const id in MAP){const t=latest[id];if(!t||ASSUMED.includes(id))continue;
-    const res=KB.result(t),color=KB.colorOf(res,id),n=MAP[id];marks[n]={color,res,old:KB.byId(id).n};
+    const res=KB.result(t),color=KB.colorOf(res,id),n=MAP[id];marks[n]={color,res,old:KB.byId(id).n,t};
     if(ok(color)){passed.add(n);if(ALSO[id]){passed.add(ALSO[id]);marks[ALSO[id]]={color,res:null,old:KB.byId(id).n,also:true};}}}
   return{passed,marks};}
 // rows = one boy's rows from tests_v2: green or yellow on any try passes; rounds ב–ד of the grand test never count
 function fromNew(rows){const passed=new Set(),marks={};
   for(const t of [...(rows||[])].sort((a,b)=>when(a)<when(b)?-1:1)){const m=/^d(\d+)$/.exec(t.test);if(!m||(t.round||1)!==1)continue;
-    const n=+m[1];if(ok(t.color))passed.add(n);if(!marks[n]||!ok(marks[n].color)||ok(t.color))marks[n]={color:t.color,pct:t.pct,isNew:true};}
+    const n=+m[1];if(ok(t.color))passed.add(n);if(!marks[n]||!ok(marks[n].color)||ok(t.color))marks[n]={color:t.color,pct:t.pct,isNew:true,t};}
   return{passed,marks};}
 // The first darga he has not passed (14 = finished all 13)
 function holding(passed){let n=1;while(n<=13&&passed.has(n))n++;return n;}
 function boy(oldRows,newRows){const o=convert(oldRows),v=fromNew(newRows),passed=new Set([...o.passed,...v.passed]);
   return{old:o,now:v,passed,marks:{...o.marks,...v.marks},hold:holding(passed)};}
-window.KO={HEB,MAP,convert,fromNew,holding,boy,
+// Every row of a table for a list of boys, or for everyone (Supabase returns at most 1000 rows at a time)
+async function rows(table,cols,ids){const out=[];for(let i=0;;i+=1000){let q=sb.from(table).select(cols).not('student_id','is',null).order('id').range(i,i+999);
+  if(ids)q=q.in('student_id',ids);const r=await q;if(r.error)throw r.error;out.push(...r.data);if(r.data.length<1000)return out;}}
+const byBoy=list=>{const m={};for(const t of list)(m[t.student_id]=m[t.student_id]||[]).push(t);return m;};
+window.KO={HEB,MAP,rows,byBoy,convert,fromNew,holding,boy,
   COLS:'student_id,level_id,passage_title,passage_text,teacher_marks,duration,score,max_score,fluency,na,source,created_at'};
 })();

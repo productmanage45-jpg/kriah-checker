@@ -49,6 +49,7 @@ details.old[open] summary{margin-bottom:8px}
 <body>
 <div class="wrap" id="app"><div class="card"><p>Loading…</p></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="testview.js?v=1"></script>
 <script>
 const SUPABASE_URL='https://jdbetusvkpewmockmbds.supabase.co',SUPABASE_KEY='sb_publishable_iVQxmXnpLDBEYmanNDtlqQ_2C4y2uQf';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -66,22 +67,26 @@ async function decode(code){const b=atob(code.replace(/-/g,'+').replace(/_/g,'/'
   let d;try{const id=new URLSearchParams(location.search).get('id');
     if(id){const r=await supabase.createClient(SUPABASE_URL,SUPABASE_KEY).rpc('get_share',{share_id:id});if(r.error||!r.data)throw 0;d=r.data;}
     else d=await decode(location.hash.slice(1));}catch{app.innerHTML='<div class="card"><h1>This link is not available</h1><p class="muted">It may be incomplete or older than 30 days. Please ask the teacher to send a new link.</p></div>';return;}
+  if(d.v===2)try{await KV.load();}catch{app.innerHTML='<div class="card"><h1>The report could not load</h1><p class="muted">Check the internet connection and try again.</p></div>';return;}
   document.title=`Kriah Report · ${d.name}`;
-  let html=`<div class="card"><div class="top"><div><span class="mark">א</span><h1 style="display:inline;vertical-align:middle">${esc(d.name)}</h1>
+  let html=`<div class="card"><div class="top"><div><span class="mark">א</span><h1 style="display:inline;vertical-align:middle">${d.v===2?`<bdi class="he" style="font-size:1.6rem">${esc(d.name)}</bdi>`:esc(d.name)}</h1>
     <p class="muted" style="margin:6px 0 0">${esc(d.cls)} · Kriah report · ${fmt(d.made)}</p></div><button class="btn" onclick="print()">Print</button></div>`;
-  if(d.holding){html+=`<p class="big">Now working on: ${esc(d.holding)}</p><div class="bar"><i style="width:${Math.round(100*d.passed/d.total)}%"></i></div>
-    <p class="muted" style="margin:0">${d.passed} of ${d.total} reading levels passed${d.avg!=null?` · average accuracy ${d.avg}%`:''}</p>`;}
+  if(d.holding){html+=`<p class="big">Now working on: <bdi>${esc(d.holding)}</bdi></p><div class="bar"><i style="width:${Math.round(100*d.passed/d.total)}%"></i></div>
+    <p class="muted" style="margin:0">${d.passed} of ${d.total} dargas passed${d.avg!=null?` · average accuracy ${d.avg}%`:''}</p>`;}
   html+='</div>';
   const tests=[...d.tests].sort((x,y)=>new Date(y.date)-new Date(x.date));
-  const body=t=>{const isList=/^דרגא/.test(t.title);return `<ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
+  const MEAN={green:['c-m','Green · mastered'],yellow:['c-n','Yellow · passed, please practice'],red:['c-x','Red · he will practice and read it again']};
+  const body=t=>{if(t.v2)return `${t.steps.length&&t.color!=='green'?`<p style="margin:6px 0"><b>To practice:</b> booklet step${t.steps.length>1?'s':''} ${esc([...new Set(t.steps.map(s=>s.step))].join(', '))} · <a href="booklets.pdf" target="_blank" rel="noopener">Open the booklets</a></p>`:''}<div style="background:#f4f6f9;color:#111827;border-radius:14px;padding:8px 12px 14px">${KV.html(t.test,t.marks)}</div>`;
+    const isList=/^דרגא/.test(t.title);return `<ul class="legend"><li><i style="background:var(--yel-bg)"></i>Letter mistake</li><li><i style="background:var(--miss-bg)"></i>Nikud mistake</li><li><i style="background:var(--blue-bg)"></i>Skipped</li></ul>
       ${verse(t.text,t.marks,isList)}${t.audio?`<audio controls preload="none" src="${esc(t.audio)}"></audio>`:''}`;};
-  const head=t=>{const isList=/^דרגא/.test(t.title);return `<div><h2 class="${isList?'':'he'}" style="margin:0">${esc(t.title)}</h2><p class="muted" style="margin:2px 0">${fmt(t.date)}${t.time?` · ⏱ ${esc(t.time)}`:''} · ${t.mk[0]} nikud · ${t.mk[1]} letter · ${t.mk[2]} skipped</p></div>${scoreChip(t.score)}`;};
+  const head=t=>{if(t.v2){const rules=t.test==='rules',later=t.round>1,[c,m]=MEAN[t.color]||['c-t',''];return `<div><h2 class="he" style="margin:0"><bdi>${esc(KV.title(t.test,t.round))}</bdi></h2><p class="muted" style="margin:2px 0">${fmt(t.date)} · ${rules?`${t.rules_known} of 13 rules known`:`${t.correct} of ${t.total} sounds correct`}${t.fluency?` · ${t.fluency} correct sounds a minute`:''}</p></div><span class="chip ${rules||later?'c-t':c}">${rules?t.rules_known+'/13':t.pct+'%'}${rules||later?'':' · '+m}</span>`;}
+    const isList=/^דרגא/.test(t.title);return `<div><h2 class="${isList?'':'he'}" style="margin:0">${esc(t.title)}</h2><p class="muted" style="margin:2px 0">${fmt(t.date)}${t.time?` · ⏱ ${esc(t.time)}`:''} · ${t.mk[0]} nikud · ${t.mk[1]} letter · ${t.mk[2]} skipped</p></div>${scoreChip(t.score)}`;};
   tests.forEach((t,i)=>{
     if(i===0)html+=`<div class="card"><p class="latest">Latest test</p><div class="top">${head(t)}</div>${body(t)}</div>`;
     else{if(i===1)html+=`<h2 style="margin:18px 4px 8px">Earlier tests <span class="muted" style="font-weight:400;font-size:.9rem">(tap to open)</span></h2>`;
       html+=`<details class="card old"><summary class="top">${head(t)}</summary>${body(t)}</details>`;}});
-  if(d.skills){html+=`<div class="card"><h2>Reading levels</h2><div class="scroll"><table><tr><th>Level</th><th>Skill</th><th>Status</th><th>Score</th></tr>`+
-    d.skills.map(s=>`<tr><td><b>${esc(s.n)}</b></td><td>${esc(s.d)} <span class="he">${s.ex!=='—'?esc(s.ex):''}</span></td><td><span class="chip ${chipClass(s.st)}">${esc(s.st)}</span></td><td>${s.sc!=null?s.sc+'%':''}</td></tr>`).join('')+'</table></div></div>';}
+  if(d.skills){html+=`<div class="card"><h2>${d.v===2?'Dargas':'Reading levels'}</h2><div class="scroll"><table><tr><th>${d.v===2?'Darga':'Level'}</th><th>${d.v===2?'Name':'Skill'}</th><th>Status</th><th>Score</th></tr>`+
+    d.skills.map(s=>`<tr><td><b>${esc(s.n)}</b></td><td>${s.name?`<bdi class="he">${esc(s.name)}</bdi>`:`${esc(s.d)} <span class="he">${s.ex!=='—'?esc(s.ex):''}</span>`}</td><td><span class="chip ${chipClass(s.st)}">${esc(s.st)}</span></td><td>${s.sc!=null?s.sc+'%':''}</td></tr>`).join('')+'</table></div></div>';}
   app.innerHTML=html;
   for(const a of app.querySelectorAll('audio'))a.addEventListener('error',()=>{a.outerHTML='<p class="muted" style="text-align:center">This recording link has expired.</p>';});
 })();
