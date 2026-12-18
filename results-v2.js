@@ -12,7 +12,7 @@ sec.innerHTML=`<div class="card"><div class="row">
    <div><label class="f" for="rv-class">Class</label><select id="rv-class"></select></div>
    <div><label class="f" for="rv-show">Show</label><select id="rv-show"><option value="pending">Waiting for approval</option><option value="all">All results</option></select></div>
    <button class="btn primary" id="rv-approve-all" type="button">Approve all shown</button></div>
-   <audio id="rv-audio" controls hidden style="width:min(100%,440px);margin-top:10px"></audio><p class="muted" style="margin:8px 0 0">New-system results. An admin approves a result before its parent email goes out. In this test copy, approving does <b>not</b> send any email.</p></div>
+   <audio id="rv-audio" controls hidden style="width:min(100%,440px);margin-top:10px"></audio><p class="muted" style="margin:8px 0 0">New-system results. An admin approves a result before its parent email goes out. After you approve, the app offers to send those parent emails (in test mode they go only to the test recipient).</p></div>
   <div class="card scroll"><table id="rv-table"></table></div>
   <div class="card scroll"><h3 style="margin:0 0 4px">Where each boy is holding</h3>
    <p class="muted" style="margin:0 0 8px">The first darga he has not passed. <b>Dashed boxes are old marks</b>, moved to the new darga numbers; the marks themselves were not changed.</p>
@@ -50,11 +50,12 @@ async function draw(){let q=sb.from('tests_v2').select('*').order('created_at',{
   $('rv-table').innerHTML='<tr><th>Date</th><th>Boy</th><th>Test</th><th>Score</th><th>Fluency</th><th>Status</th><th></th></tr>'+(rows.length?rows.map(t=>`<tr>
     <td>${new Date(t.created_at).toLocaleDateString()}</td><td><b>${e(name(t.student_id))}</b></td><td class="he">${e(testName(t.test,t.round))}</td>
     <td><span style="display:inline-block;width:12px;height:12px;border-radius:6px;background:${DOT[t.color]||'#9ca3af'};margin-right:6px"></span>${t.test==='rules'?`${t.rules_known}/13 rules`:`${t.pct}% <span class="muted">(${t.correct}/${t.total})</span>`}</td>
-    <td>${t.fluency?t.fluency+'/min':'–'}${window.IS_ADMIN&&t.audio_path?` <button class="btn" style="padding:3px 10px;font-size:.85rem" data-play="${t.id}" type="button">▶ Listen</button>`:''}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}</td>
+    <td>${t.fluency?t.fluency+'/min':'–'}${window.IS_ADMIN&&t.audio_path?` <button class="btn" style="padding:3px 10px;font-size:.85rem" data-play="${t.id}" type="button">▶ Listen</button>`:''}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}${t.emailed_at?`<br><span class="muted" style="font-size:.85rem" title="${e(t.emailed_to||'')}">${/^TEST/.test(t.emailed_to||'')?'Test email':'Emailed'} ${new Date(t.emailed_at).toLocaleDateString()}</span>`:''}</td>
     <td>${window.IS_ADMIN&&t.status!=='approved'?`<button class="btn" style="padding:3px 10px;font-size:.85rem" data-ok="${t.id}" type="button">Approve</button> `:''}${window.IS_ADMIN||t.status!=='approved'?`<button class="btn no" style="padding:3px 10px;font-size:.85rem" data-del="${t.id}" type="button">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="7" class="muted">Nothing here.</td></tr>');}
 async function approve(ids){if(!ids.length)return;const{data:u}=await sb.auth.getUser();
   const r=await sb.from('tests_v2').update({status:'approved',approved_by:u.user?.email,approved_at:new Date().toISOString()}).in('id',ids);
-  msg(r.error?'Could not approve.':`Approved ✓ ${ids.length} result${ids.length>1?'s':''}. (No email is sent in this test copy.)`);await draw();}
+  msg(r.error?'Could not approve.':`Approved ✓ ${ids.length} result${ids.length>1?'s':''}.`);const done=rows.filter(t=>ids.includes(t.id)).map(t=>({...t,status:'approved'}));await draw();
+  if(!r.error&&window.KEM){try{await KEM.sendFor(done);}catch(err){console.error(err);msg('Approved ✓, but the parent emails could not be prepared. Send them from Emails → Send.');}await draw();}}
 $('rv-show').onchange=draw;$('rv-class').onchange=()=>{draw();drawHold();};
 $('rv-approve-all').onclick=()=>{const ids=rows.filter(t=>t.status!=='approved').map(t=>t.id);if(ids.length&&confirm(`Approve ${ids.length} result${ids.length>1?'s':''}?`))approve(ids);};
 $('rv-table').onclick=async ev=>{const d=ev.target.dataset;if(d.ok)approve([d.ok]);
