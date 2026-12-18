@@ -174,6 +174,7 @@ function drawCard(sid){
     <h3 class="rp-sec">Dargas</h3>
     <div class="scroll"><table class="rp-dargas" dir="rtl"><tr><th>Darga</th><th>Result</th><th>Score</th><th>Fluency</th><th>Date</th><th>Status</th></tr>${dargaTable(sid)||'<tr><td colspan="6">No tests yet.</td></tr>'}</table></div>
     <p class="muted no-print" style="margin:6px 0 0">Click a new test to see exactly what he got wrong.</p>
+    ${window.KP?KP.buttons(mine):''}
     ${oldTable(sid)}
     <h3 class="rp-sec">What to practice</h3>
     <p style="margin:0">${nk.length?'Nikud mistakes: '+nk.map(([x,k])=>`<b>${esc(x)}</b> <bdi class="rp-he">${glyph(x)}</bdi> ×${k}`).join(', ')+'. ':''}${lt.length?'Letter mistakes: '+lt.map(([x,k])=>`<bdi class="rp-he">${esc(x)}</bdi> ×${k}`).join(', ')+'. ':''}${all.skips?`Skipped sounds: ${all.skips}. `:''}${missed.length?`Letters missed in the old system: <bdi class="rp-he">${esc(missed.join(', '))}</bdi>.`:''}${!nk.length&&!lt.length&&!all.skips&&!missed.length?'No mistakes recorded yet.':''}</p>
@@ -262,6 +263,7 @@ async function share(obj){
 }
 $('rp-card').addEventListener('click',async e=>{
   const at=k=>e.target.closest(`[data-${k}]`),op=e.target.closest('tr.rp-open'),tr=at('try'),wf=at('ws-from'),st=at('share-test'),sr=at('share-report'),mk=at('ws-make'),del=at('del');
+  const pt=at('patterns');if(pt&&window.KP){const s=students.find(x=>x.id===student);KP.open(studentLabel(s),newOf(student).filter(t=>t.test===pt.dataset.patterns).sort((a,b)=>a.created_at<b.created_at?-1:1));return;}
   if(del){const t=news.find(x=>x.id===del.dataset.del);if(!t)return;
     if(!confirm(`Delete this test (${KV.title(t.test,t.round)}, ${fmtDate(t.created_at)}) and its recording? This cannot be undone.`))return;
     const r=await sb.from('tests_v2').delete().eq('id',t.id);if(r.error){msg('Could not delete the test.');return;}
