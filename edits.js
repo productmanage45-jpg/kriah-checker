@@ -18,7 +18,7 @@ const VOW=[['\u05B2','CHAT'],['\u05B1','CHAT'],['\u05B3','CHAT'],['\u05B8','K'],
 // One sound from its text: kind 'cv' (letter + nikud), 'bare' (letter only) or 'silent'
 function unit(text,kind){text=String(text||'').trim();const base=(text.match(/[\u05D0-\u05EA]/)||[''])[0];
   if(kind==='silent')return{t:text,kind:'silent'};
-  let v=null;if(/\u05D5\u05BC/.test(text.slice(1)))v='KU';else if(/\u05D5\u05B9/.test(text))v='CH';else for(const[m,code]of VOW)if(text.includes(m)){v=code;break;}
+  let v=null;if(/\u05D5\u05BC/.test(text)&&!VOW.some(([m])=>text.includes(m)))v='KU';else if(/\u05D5\u05B9/.test(text))v='CH';else for(const[m,code]of VOW)if(text.includes(m)){v=code;break;}
   return kind==='bare'||!v?{t:text,kind:'bare',base}:{t:text,kind:'cv',v,base};}
 const text=us=>(us||[]).map(u=>u.t).join('');
 
@@ -57,7 +57,8 @@ sec.innerHTML=`<div class="card"><div class="row" style="align-items:flex-end">
     <button class="btn" id="ed-print" type="button">Print this test (with changes)</button>
     <a class="btn" id="ed-pdf" target="_blank" rel="noopener">Original PDF</a></div>
   <p class="muted" style="margin:8px 0 0">Tap a box to change what's in it. The boxes, their order and the parts stay exactly the same. A change counts for tests from now on; saved results keep the words the boy read. Only admins can edit.</p></div>
-  <div class="card"><div id="ed-grid"></div><div id="ed-panel"></div></div>
+  <div class="card"><p id="ed-say" hidden style="margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--ok-bg,#e5f4e4);color:var(--ok,#15803d);font-weight:600"></p><div id="ed-grid"></div></div>
+  <dialog id="ed-dlg" style="max-width:min(680px,94vw);border:none;border-radius:16px;padding:18px 20px"><div id="ed-panel"></div><p id="ed-err" style="margin:10px 0 0;color:var(--miss,#b91c1c);font-weight:600"></p></dialog>
   <div class="card scroll"><h2 style="margin-top:0;font-size:1.05rem">History</h2><table id="ed-hist"></table></div>`;
 $('v-classes').after(sec);
 document.querySelectorAll('#nav [data-view]').forEach(b=>{if(b!==btn)b.addEventListener('click',()=>{sec.hidden=true;btn.classList.remove('on');});});
@@ -75,9 +76,12 @@ function draw(){const id=$('ed-test').value,t=testObj(id),ed=forTest(id);$('ed-p
       return `<div class="ed-box${ed[it.n]?' chg':''}${sel===it.n?' sel':''}" data-n="${it.n}"><i>${it.n}</i>${us.map(u=>`<span class="${u.kind==='silent'?'s':''}">${e(u.t)}</span>`).join('')}</div>`;}).join('')}</div>`;}).join('');
   drawPanel();drawHist();}
 let draft=null;
-function drawPanel(){const id=$('ed-test').value,t=testObj(id);if(!sel){$('ed-panel').innerHTML='';return;}
+const say=t=>{$('ed-err').textContent=t;msg(t);};
+const done=t=>{const p=$('ed-say');p.textContent=t;p.hidden=!t;msg(t);};
+function drawPanel(){const id=$('ed-test').value,t=testObj(id),dlg=$('ed-dlg');if(!sel){$('ed-panel').innerHTML='';if(dlg.open)dlg.close();return;}
+  $('ed-err').textContent='';if(!dlg.open)dlg.showModal();
   const it=t.items.find(x=>x.n===sel),orig=it._orig||it.units;draft??=(forTest(id)[sel]||orig).map(u=>({...u}));
-  $('ed-panel').innerHTML=`<h3 style="margin:18px 0 4px">Box ${sel} <span class="muted" style="font-weight:400">· now <span class="he">${e(text(forTest(id)[sel]||orig))}</span>${forTest(id)[sel]?` · original <span class="he">${e(text(orig))}</span>`:''}</span></h3>
+  $('ed-panel').innerHTML=`<h3 style="margin:0 0 4px">Box ${sel} <span class="muted" style="font-weight:400">· now <span class="he">${e(text(forTest(id)[sel]||orig))}</span>${forTest(id)[sel]?` · original <span class="he">${e(text(orig))}</span>`:''}</span></h3>
     <p class="muted" style="margin:0">Each piece is one sound (a letter with its nikud). "Silent" letters are grayed and don't count.</p>
     <div class="ed-units">${draft.map((u,i)=>`<div class="ed-u"><input data-ui="${i}" value="${e(u.t)}" lang="he" autocomplete="off">
       <select data-uk="${i}"><option value="cv"${u.kind==='cv'?' selected':''}>Letter + nikud</option><option value="bare"${u.kind==='bare'?' selected':''}>Letter only</option><option value="silent"${u.kind==='silent'?' selected':''}>Silent</option></select>
@@ -86,23 +90,24 @@ function drawPanel(){const id=$('ed-test').value,t=testObj(id);if(!sel){$('ed-pa
     <div class="row"><button class="btn primary" id="ed-save" type="button">Save change</button><button class="btn" id="ed-cancel" type="button">Cancel</button>
       ${forTest(id)[sel]?'<button class="btn no" id="ed-orig" type="button">Back to the original</button>':''}</div>`;}
 sec.addEventListener('click',async ev=>{const b=ev.target.closest('[data-n],#ed-add,[data-urm],#ed-save,#ed-cancel,#ed-orig,[data-undo]');if(!b)return;const id=$('ed-test').value;
-  if(b.dataset.n&&b.classList.contains('ed-box')){sel=+b.dataset.n;draft=null;draw();$('ed-panel').scrollIntoView({behavior:'smooth',block:'nearest'});return;}
+  if(b.dataset.n&&b.classList.contains('ed-box')){sel=+b.dataset.n;draft=null;done('');draw();setTimeout(()=>$('ed-panel').querySelector('[data-ui]')?.select(),50);return;}
   if(b.id==='ed-add'){draft.push({t:'',kind:'cv'});drawPanel();return;}
   if(b.dataset.urm!=null){draft.splice(+b.dataset.urm,1);drawPanel();return;}
   if(b.id==='ed-cancel'){sel=null;draft=null;draw();return;}
-  if(b.id==='ed-save'||b.id==='ed-orig'){if(!window.IS_ADMIN){msg('Only admins can edit tests.');return;}
+  if(b.id==='ed-save'||b.id==='ed-orig'){if(!window.IS_ADMIN){say('Only admins can edit tests.');return;}
     const it=testObj(id).items.find(x=>x.n===sel);let units;
     if(b.id==='ed-orig')units=(it._orig||it.units).map(u=>({...u}));
     else{units=draft.map(u=>unit(u.t,u.kind));
-      if(units.some(u=>!/[\u05D0-\u05EA]/.test(u.t))){msg('Every piece needs a Hebrew letter. Remove empty pieces.');return;}
-      if(!units.some(u=>u.kind!=='silent')){msg('A box needs at least one sound that counts.');return;}}
-    if(text(units)===text(forTest(id)[sel]||it._orig||it.units)&&JSON.stringify(units.map(u=>u.kind))===JSON.stringify((forTest(id)[sel]||it._orig||it.units).map(u=>u.kind))){msg('Nothing changed.');return;}
+      if(units.some(u=>!/[\u05D0-\u05EA]/.test(u.t))){say('Every piece needs a Hebrew letter. Remove empty pieces.');return;}
+      if(!units.some(u=>u.kind!=='silent')){say('A box needs at least one sound that counts.');return;}}
+    if(text(units)===text(forTest(id)[sel]||it._orig||it.units)&&JSON.stringify(units.map(u=>u.kind))===JSON.stringify((forTest(id)[sel]||it._orig||it.units).map(u=>u.kind))){say('Nothing changed. Type the new letter or nikud in the box, then press Save change.');return;}
     const r=await sb.from('assessment_edits').insert({test:id,item_n:sel,units});
-    if(r.error){msg(/assessment_edits/.test(r.error.message||'')?'Run sql/assessment-edits.sql in Supabase first.':'Could not save the change.');return;}
-    msg(`Saved ✓ Box ${sel} of ${KV.title(id)} now reads ${text(units)}. Tests from now on use it.`);sel=null;draft=null;await load();draw();return;}
+    if(r.error){console.error(r.error);say(/assessment_edits/.test(r.error.message||'')?'Run sql/assessment-edits.sql in Supabase first.':'Could not save the change: '+(r.error.message||'unknown error'));return;}
+    done(`Saved ✓ Box ${sel} of ${KV.title(id)} now reads ${text(units)}. Tests from now on use it.`);sel=null;draft=null;await load();draw();return;}
   if(b.dataset.undo){if(!confirm('Undo this change? The box goes back to what it was before it.'))return;
     const r=await sb.from('assessment_edits').update({undone:true,undone_at:new Date().toISOString(),undone_by:(await sb.auth.getUser()).data.user?.email}).eq('id',b.dataset.undo);
-    msg(r.error?'Could not undo.':'Undone ✓');await load();draw();}});
+    done(r.error?'Could not undo.':'Undone ✓');await load();draw();}});
+$('ed-dlg').addEventListener('close',()=>{if(sel){sel=null;draft=null;draw();}});
 sec.addEventListener('input',ev=>{const i=ev.target.dataset.ui;if(i!=null&&draft)draft[+i].t=ev.target.value;});
 sec.addEventListener('change',ev=>{const i=ev.target.dataset.uk;if(i!=null&&draft)draft[+i].kind=ev.target.value;});
 function drawHist(){const id=$('ed-test').value,t=testObj(id),list=rows.filter(x=>x.test===id).slice().reverse();

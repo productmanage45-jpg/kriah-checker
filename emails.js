@@ -281,7 +281,7 @@ async function buildList(){
 async function shareUrl(it){if(it.url)return it.url;const s=it.s,b=KO.boy(it.olds,it.approvedNews),ok=it.approvedNews;
   const tp=t=>({v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,steps:(t.practice||[]).filter(p=>p&&p.step)});
   const MEANS={green:'Mastered',yellow:'Passing',red:'Not yet'};
-  const payload={v:2,name:studentLabel(s),cls:it.c?.name||'',made:Date.now(),tests:ok.slice(-10).reverse().map(tp),classFluency:it.vars.classfluency||null,
+  const payload={v:2,name:studentLabel(s),cls:it.c?.name||'',made:Date.now(),tests:ok.slice(-10).reverse().map(tp),classFluency:it.vars.classfluency||null,myFluency:it.test?.fluency||null,classOn:it.test?KV.title(it.test.test,it.test.round):null,
     holding:b.hold>13?'All 13 dargas passed':KV.title('d'+b.hold),passed:b.passed.size,total:13,
     skills:NUMBERED.map(l=>{const m=b.marks[l.num];return{n:hebNum(l.num),name:KV.heName(l.num),st:!m?'Not tested':m.res||m.isNew?MEANS[m.color]||'':'Passed',sc:m?.isNew?m.pct:null};})};
   const r=await sb.from('shares').insert({payload}).select('id').single();if(r.error)throw new Error('Could not make the parent page link.');

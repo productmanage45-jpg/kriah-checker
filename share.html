@@ -73,7 +73,8 @@ async function decode(code){const b=atob(code.replace(/-/g,'+').replace(/_/g,'/'
     <p class="muted" style="margin:6px 0 0">${esc(d.cls)} · Kriah report · ${fmt(d.made)}</p></div><button class="btn" onclick="print()">Print</button></div>`;
   if(d.holding){html+=`<p class="big">Now working on: <bdi>${esc(d.holding)}</bdi></p><div class="bar"><i style="width:${Math.round(100*d.passed/d.total)}%"></i></div>
     <p class="muted" style="margin:0">${d.passed} of ${d.total} dargas passed${d.avg!=null?` · average accuracy ${d.avg}%`:''}</p>`;}
-  if(d.classFluency&&d.tests?.[0]?.fluency)html+=`<p class="muted" style="margin:6px 0 0">Reading speed: <b>${d.tests[0].fluency}</b> correct sounds a minute · class average <b>${esc(d.classFluency)}</b></p>`;
+  {const my=d.myFluency??(d.classOn?null:d.tests?.[0]?.fluency);   // older links had no myFluency
+  if(d.classFluency&&my)html+=`<p class="muted" style="margin:6px 0 0">Reading speed${d.classOn?` on <bdi class="he">${esc(d.classOn)}</bdi>`:''}: <b>${esc(my)}</b> correct sounds a minute · class average <b>${esc(d.classFluency)}</b></p>`;}
   html+='</div>';
   const tests=[...d.tests].sort((x,y)=>new Date(y.date)-new Date(x.date));
   const MEAN={green:['c-m','Green · mastered'],yellow:['c-n','Yellow · passed, please practice'],red:['c-x','Red · he will practice and read it again']};

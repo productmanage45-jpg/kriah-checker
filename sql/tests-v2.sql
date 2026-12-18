@@ -26,7 +26,8 @@ create policy "v2: add" on tests_v2 for insert to authenticated with check (publ
 drop policy if exists "v2: approve" on tests_v2;
 create policy "v2: approve" on tests_v2 for update to authenticated using (public.is_admin()) with check (public.is_admin());
 drop policy if exists "v2: remove" on tests_v2;
-create policy "v2: remove" on tests_v2 for delete to authenticated using (public.can_class(class_id));
+-- teachers may delete only results still waiting for approval; admins any
+create policy "v2: remove" on tests_v2 for delete to authenticated using (public.is_admin() or (public.can_class(class_id) and status <> 'approved'));
 
 -- Recordings (Dec 17): every new-system test is recorded. Files go in recordings/v2/…; only admins can play them
 -- (the existing "recordings: read" rule lets teachers play only files listed in the old tests table).
