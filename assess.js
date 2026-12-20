@@ -317,7 +317,7 @@ const oldStudent=$('t-student').onchange;$('t-student').onchange=e=>{oldStudent?
 const oldClass=$('t-class').onchange;$('t-class').onchange=e=>{oldClass?.(e);$('ka-test').dataset.auto='1';refreshHold();};
 document.querySelectorAll('#nav [data-view=test]').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>{fit();refreshHold();},50)));
 
-fetch('assessments.json?v=1').then(r=>r.json()).then(async j=>{A=j;try{await window.KE?.load();KE.apply(A);}catch{}
+fetch('assessments.json?v=2').then(r=>r.json()).then(async j=>{A=j;try{await window.KE?.load();KE.apply(A);}catch{}
   const sel=$('ka-test');
   for(let n=1;n<=13;n++){const t=A.tests['d'+String(n).padStart(2,'0')];const o=new Option('',`d${n}`);o.dataset.label=`דרגא ${t.darga_heb} · ${heName(t)}`;o.textContent=o.dataset.label;sel.add(o);}
   const o=new Option('','rules');o.dataset.label='כְּלָלִים · rules test';o.textContent=o.dataset.label;sel.add(o);

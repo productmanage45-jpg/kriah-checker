@@ -27,7 +27,7 @@ const css=document.createElement('style');css.textContent=`
 document.head.append(css);
 
 let A=null,loading=null;
-const load=()=>A?Promise.resolve(A):loading||(loading=fetch('assessments.json?v=1').then(r=>{if(!r.ok)throw new Error('assessments.json');return r.json();}).then(j=>A=j).catch(err=>{loading=null;throw err;}));
+const load=()=>A?Promise.resolve(A):loading||(loading=fetch('assessments.json?v=2').then(r=>{if(!r.ok)throw new Error('assessments.json');return r.json();}).then(j=>A=j).catch(err=>{loading=null;throw err;}));
 const testOf=id=>{const m=/^d(\d+)$/.exec(id||'');return m?A.tests['d'+m[1].padStart(2,'0')]:null;};
 const heName=n=>String(testOf('d'+n).name).replace(/[A-Za-z][A-Za-z ]*\(?|\)/g,'').trim();
 const title=(id,round)=>id==='rules'?'כְּלָלִים':`דרגא ${HEB[+id.slice(1)]} · ${heName(+id.slice(1))}`+((round||1)>1?` · פַּעַם ${HEB[round]}`:'');
