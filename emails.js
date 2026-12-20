@@ -125,7 +125,7 @@ function emailHtml(it,note){
 // The practice PDFs for a yellow or red result: that darga's pages, or the pages of the rules he missed
 function practiceFiles(it){const t=it.test;if(!t||it.color==='green'||(t.round||1)>1)return [];
   if(t.test==='rules')return KV.rulesOf(t.marks).map((x,i)=>({...x,i})).filter(x=>x.n<3).map(x=>[`practice/r${String(x.i+1).padStart(2,'0')}.pdf`,`Rule ${x.r.heb}`]);
-  const n=+t.test.slice(1);return n<=12?[[`practice/d${String(n).padStart(2,'0')}.pdf`,'Practice pages']]:[];}
+  const b=KV.booklet({...t,color:it.color});return b?[[b.file,b.grand?`Practice ${b.name}`:'Practice pages']]:[];}
 const subjectFor=it=>(S.test_mode?'[TEST] ':'')+String(S.subject||'{darga} Results – {student}').replace(/\{(\w+)\}/g,(m,k)=>it.vars[k.toLowerCase()]??m);
 
 // ---- UI ----

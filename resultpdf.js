@@ -39,8 +39,9 @@ function page(it){const t=it.test,v=it.vars,k=it.klass||{},rules=t.test==='rules
   else{const miss=KV.rulesOf(t.marks).filter(x=>x.n<3);cls=`<div style="font-size:15px">${miss.length?`Rules to practice: <span dir="rtl" class="kh">${miss.map(x=>e(x.r.heb)).join(' · ')}</span>`:'Every rule right.'}</div>`;}
   // practice line
   const steps=[...new Set((t.practice||[]).filter(p=>p&&p.step).map(p=>p.step))];
+  const bk=KV.booklet(t);
   const prac=rules?(t.rules_known<13?'The attached page for each rule he missed.':''):later?'':it.color==='green'?'':
-    steps.length?`Booklet step${steps.length>1?'s':''} ${e(steps.join(', '))} of the attached <span class="kh" dir="rtl">${e(KV.heName(+t.test.slice(1)))}</span> booklet.`:'The attached practice pages.';
+    steps.length&&bk?`Booklet step${steps.length>1?'s':''} ${e(steps.join(', '))} of the attached <span class="kh" dir="rtl">${e(bk.name)}</span> booklet${bk.grand?', the nikud he missed most':''}.`:'The attached practice pages.';
   const darga=KV.title(t.test,t.round);
   return `<div class="kr-page" style="width:${W}px;height:${H}px;box-sizing:border-box;padding:${PAD}px ${PAD+4}px;background:#fff;color:#1f2937;font-family:Rubik,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px;overflow:hidden">
   <div style="display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:2px solid #1e3a5f">

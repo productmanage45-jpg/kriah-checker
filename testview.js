@@ -53,5 +53,15 @@ function html(id,marks,ed){marks=marks||{};
       return `<div class="kv-item${bad?' bad':''}"${it.span?` style="grid-column:span ${it.span}"`:''}><div class="kh" style="font-size:${u(C.fs)};white-space:nowrap">${us}</div></div>`;}).join('');
     h+=`<div class="kv-part"><span class="kh">${HEB[pi+1]}</span><span dir="ltr">${ok} / ${tot}</span></div><div class="kv-grid" style="grid-template-columns:repeat(${cols||60},minmax(0,1fr))">${cells}</div>`;});
   return KEY+`<div class="kv">${h}</div>`;}
-window.KV={load,get A(){return A;},HEB,VOWEL,title,heName,mistakes,rulesOf,html};
+// Which practice booklet a result points to. Dargas 1–12: that darga's own booklet.
+// Darga 13 (grand test, round א only): the booklet of the nikud he missed most (spec: "the booklet of the nikud he missed most").
+// A skip counts against the nikud too. Ties go to the nikud learned first. Chataf counts as sheva.
+const NIKUD_DARGA={K:2,P:3,T:5,S:7,SH:8,CHAT:8,CH:9,HI:11,KU:12};
+function topNikud(id,marks,ed){const t=testOf(id),c={};if(!t)return null;
+  t.items.forEach(it=>unitsOf(it,ed).forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(!m||x.kind==='silent'||!x.v||!NIKUD_DARGA[x.v])return;if(m.n||m.m){const d=NIKUD_DARGA[x.v];c[d]=(c[d]||0)+1;}}));
+  const best=Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0];return best?{darga:+best[0],count:best[1]}:null;}
+function booklet(t){if(!t||t.na||t.test==='rules'||t.color==='green')return null;const n=+String(t.test).slice(1);if(!(n>=1))return null;
+  let d=n,count=null;if(n===13){if((t.round||1)>1)return null;const top=topNikud(t.test,t.marks,t.edits);if(!top)return null;d=top.darga;count=top.count;}
+  if(d>12)return null;return{darga:d,grand:n===13,count,file:`practice/d${String(d).padStart(2,'0')}.pdf`,name:heName(d),heb:HEB[d]};}
+window.KV={load,get A(){return A;},HEB,VOWEL,title,heName,mistakes,rulesOf,html,topNikud,booklet};
 })();
