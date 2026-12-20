@@ -292,19 +292,19 @@ async function buildItems(levelId,classIds){
   logRows=lg.data||[];
   const onThis=x=>x.test===level.test&&(x.round||1)===(level.round||1);
   // the class on this darga: each boy's latest approved try; averages, rank and time only with 3 or more boys (spec)
-  const klass={};for(const c of sendClasses){const last={};for(const x of news)if(x.class_id===c&&onThis(x)&&x.status==='approved')last[x.student_id]=x;
+  const klass={};for(const c of sendClasses){const last={};for(const x of news)if(x.class_id===c&&onThis(x)&&x.status==='approved'&&!x.na)last[x.student_id]=x;
     const v=Object.values(last),fl=v.filter(x=>x.fluency).map(x=>x.fluency),sc=v.filter(x=>x.secs).map(x=>x.secs),avg=a=>a.length>=3?Math.round(a.reduce((p,q)=>p+q,0)/a.length):'';
     klass[c]={fl:avg(fl),secs:avg(sc),all:fl};}
   const items=kids.map(s=>{
     const c=classes.find(x=>x.id===s.class_id),mine=news.filter(x=>x.student_id===s.id&&onThis(x)),approved=mine.filter(x=>x.status==='approved');
-    const test=approved[approved.length-1]||null,waiting=mine.length&&mine[mine.length-1].status!=='approved';
+    const lastOk=approved[approved.length-1]||null,test=lastOk&&!lastOk.na?lastOk:null,waiting=mine.length&&mine[mine.length-1].status!=='approved';
     const sc=test?{correct:test.test==='rules'?test.rules_known:test.correct,total:test.test==='rules'?13:test.total,pct:test.pct}:null,color=test?(test.color==='green'||test.color==='yellow'||test.color==='red'?test.color:'red'):'na';
     const{first,last}=splitName(s.name),liveTo=realEmails(s.parent_email).join(', '),liveCc=S.cc_melamed?realEmails(c?.melamed_email).join(', '):'';
     const k0=klass[s.class_id]||{},k={...k0,of:k0.fl?k0.all.length:0,faster:test?.fluency?k0.all.filter(f=>f>test.fluency).length:0};
-    const prevRound=test&&level.round>1?news.filter(x=>x.student_id===s.id&&x.test==='d13'&&(x.round||1)<level.round&&x.status==='approved').pop()||null:null;
+    const prevRound=test&&level.round>1?news.filter(x=>x.student_id===s.id&&x.test==='d13'&&(x.round||1)<level.round&&x.status==='approved'&&!x.na).pop()||null:null;
     const vars={first:first||s.name,last,student:s.name,hename:studentLabel(s),class:c?.name||'',melamed:c?.melamed||'',darga:dargaName(level),hdate:test?hebDate(test.created_at):'',score:sc?sc.correct:'',max:sc?sc.total:'',percent:test?test.pct:'',fluency:test?.fluency||'',classfluency:k.fl,time:test?mmss(test.secs):'',classtime:mmss(k.secs)};
     const sent=logRows.filter(x=>x.student_id===s.id&&(x.mode==='LIVE'||S.test_mode)).pop();
-    const b=KO.boy(olds.filter(x=>x.student_id===s.id),news.filter(x=>x.student_id===s.id&&x.status==='approved'));
+    const b=KO.boy(olds.filter(x=>x.student_id===s.id),news.filter(x=>x.student_id===s.id&&x.status==='approved'),s.class_id);
     let reason='';if(waiting)reason='Newest test is waiting for approval';
     else if(!t[color])reason=`No ${color==='na'?'"not tested"':color} message for this darga yet`;
     else if(!S.test_mode&&!liveTo)reason='No parent email';
@@ -313,12 +313,12 @@ async function buildItems(levelId,classIds){
       progress:{current:Math.min(b.hold,14)-1,done:b.passed.size,total:13},pick:!reason&&color!=='na'&&!sent};});
   return items;}
 // The parent page (share.html): approved results only, made when the email is sent or copied
-async function shareUrl(it){if(it.url)return it.url;const s=it.s,b=KO.boy(it.olds,it.approvedNews),ok=it.approvedNews;
+async function shareUrl(it){if(it.url)return it.url;const s=it.s,b=KO.boy(it.olds,it.approvedNews,s.class_id),ok=it.approvedNews;
   const tp=t=>({v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,steps:(t.practice||[]).filter(p=>p&&p.step)});
   const MEANS={green:'Mastered',yellow:'Passing',red:'Not yet'};
-  const payload={v:2,name:studentLabel(s),cls:it.c?.name||'',made:Date.now(),tests:ok.slice(-10).reverse().map(tp),classFluency:it.vars.classfluency||null,myFluency:it.test?.fluency||null,classOn:it.test?KV.title(it.test.test,it.test.round):null,
+  const payload={v:2,name:studentLabel(s),cls:it.c?.name||'',made:Date.now(),tests:ok.filter(t=>!t.na).slice(-10).reverse().map(tp),classFluency:it.vars.classfluency||null,myFluency:it.test?.fluency||null,classOn:it.test?KV.title(it.test.test,it.test.round):null,
     holding:b.hold>13?'All 13 dargas passed':KV.title('d'+b.hold),passed:b.passed.size,total:13,
-    skills:NUMBERED.map(l=>{const m=b.marks[l.num];return{n:hebNum(l.num),name:KV.heName(l.num),st:!m?'Not tested':m.res||m.isNew?MEANS[m.color]||'':'Passed',sc:m?.isNew?m.pct:null};})};
+    skills:NUMBERED.map(l=>{const m=b.marks[l.num];return{n:hebNum(l.num),name:KV.heName(l.num),st:!m||m.na?'Not tested':m.res||m.isNew?MEANS[m.color]||'':'Passed',sc:m?.isNew&&!m.na?m.pct:null};})};
   const r=await sb.from('shares').insert({payload}).select('id').single();if(r.error)throw new Error('Could not make the parent page link.');
   return it.url=new URL('share.html?id='+r.data.id,location.href).href;}
 const chip=c=>{const[,label]=COLORS.find(x=>x[0]===c)||[];const m={green:['#d9ead3','#1f3a1a'],yellow:['#fff2cc','#4d3b00'],red:['#f4cccc','#5a1414'],na:['#fce5cd','#5a3000']}[c];
@@ -378,7 +378,11 @@ const hdr=s=>/^[\x20-\x7e]*$/.test(s)?s:`=?UTF-8?B?${utf8b64(s)}?=`;
 const bytesB64=b=>{let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x);};
 const wrap76=x=>x.replace(/.{1,76}/g,m=>m+'\r\n');
 async function mime(it,me,note){const to=S.test_mode?S.test_recipient:it.liveTo,cc=S.test_mode?'':it.liveCc;
-  const files=[];for(const[u,label]of practiceFiles(it)){const r=await fetch(u);if(!r.ok)throw new Error('Could not load '+u);
+  const files=[];
+  // Attachment 1 (spec): the one-page results PDF, made from the saved marks
+  if(it.test&&window.KR){let data;try{data=await KR.pdf(it);}catch(err){throw new Error('Could not make the results PDF: '+(err?.message||err));}
+    files.push({name:`Results - ${String(it.vars.student||'').replace(/[^\w\u0590-\u05FF .'-]+/g,'').trim()||'Kriah'}.pdf`,data});}
+  for(const[u,label]of practiceFiles(it)){const r=await fetch(u);if(!r.ok)throw new Error('Could not load '+u);
     files.push({name:`${label.replace(/[^\w\u0590-\u05FF ]+/g,'').trim()||'Practice'} - ${u.split('/').pop()}`,data:bytesB64(new Uint8Array(await r.arrayBuffer()))});}
   const lines=[`To: ${to}`];if(cc)lines.push(`Cc: ${cc}`);if(S.reply_to)lines.push(`Reply-To: ${S.reply_to}`);
   lines.push(`From: ${S.sender_name?`${hdr(S.sender_name)} <${me}>`:me}`,`Subject: ${hdr(subjectFor(it))}`,'MIME-Version: 1.0');

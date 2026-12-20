@@ -33,7 +33,7 @@ function compute(tests){const out={len:{},pos:[{ok:0,n:0},{ok:0,n:0},{ok:0,n:0}]
   return out;}
 
 // Which tests count together: the same darga (the grand test's rounds count together)
-const groups=tests=>{const g={};for(const t of tests)if(t.test!=='rules'&&testOf(t.test))(g[t.test]??=[]).push(t);
+const groups=tests=>{const g={};for(const t of tests)if(t.test!=='rules'&&!t.na&&testOf(t.test))(g[t.test]??=[]).push(t);
   for(const k in g)g[k].sort((a,b)=>a.created_at<b.created_at?-1:1);return g;};
 
 function html(name,tests){const T=testOf(tests[0].test),D=compute(tests),vow=mainVowel(T),SAMPLE=['ב','ד','ג','ל'];

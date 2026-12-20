@@ -519,8 +519,17 @@ $('sa-save').onclick=async()=>{$('save-ask').close();
 
 // ===== Classes =====
 async function drawClasses(){await loadRoster();
-  $('c-table').innerHTML='<tr><th>Class</th><th>Students</th></tr>'+classes.map(c=>{const list=students.filter(s=>s.class_id===c.id);
-    return `<tr><td><b>${esc(c.name)}</b></td><td>${list.map(s=>`<bdi>${esc(studentLabel(s))}</bdi> <span class="muted">${s.parent_email?esc(s.parent_email):'no parent email'}</span> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-email="${s.id}" type="button">email</button> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-rm="${s.id}" type="button">remove</button>`).join('<br>')||'—'}</td></tr>`;}).join('');}
+  const SK=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג'];
+  $('c-table').innerHTML='<tr><th>Class</th><th title="Dargas this whole class was allowed to skip. They count as passed for every boy in it.">Skipped dargas</th><th>Students</th></tr>'+classes.map(c=>{const list=students.filter(s=>s.class_id===c.id);
+    return `<tr><td><b>${esc(c.name)}</b></td><td style="white-space:nowrap"><span dir="rtl">${(c.skipped_dargas||[]).map(n=>SK[n]).join(', ')||'—'}</span> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-skip="${c.id}" type="button">change</button></td><td>${list.map(s=>`<bdi>${esc(studentLabel(s))}</bdi> <span class="muted">${s.parent_email?esc(s.parent_email):'no parent email'}</span> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-email="${s.id}" type="button">email</button> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-rm="${s.id}" type="button">remove</button>`).join('<br>')||'—'}</td></tr>`;}).join('');}
+// Skipped dargas: a darga the menahel lets a whole class skip counts as passed for every boy in it (new darga letters, e.g. ו ז)
+$('c-table').addEventListener('click',async e=>{const id=e.target.dataset.skip;if(!id)return;const c=classes.find(x=>x.id===id);
+  const SK=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג'];
+  const v=prompt(`Dargas ${c.name} skips, as letters with spaces (e.g. ו ז). Leave empty for none.\nThey count as passed for every boy in this class.`,(c.skipped_dargas||[]).map(n=>SK[n]).join(' '));if(v===null)return;
+  const parts=v.replace(/[,،]/g,' ').split(/\s+/).filter(Boolean),nums=parts.map(p=>/^\d+$/.test(p)?+p:SK.indexOf(p.replace(/[\u0591-\u05C7'"׳״]/g,'')));
+  if(nums.some(n=>!(n>=1&&n<=13))){alert('Use the darga letters א to יג (or numbers 1 to 13), with spaces between them.');return;}
+  const list=[...new Set(nums)].sort((a,b)=>a-b);const r=await sb.from('classes').update({skipped_dargas:list}).eq('id',id);
+  msg(r.error?'Could not save. Run sql/class-skips.sql in Supabase first. ('+r.error.message+')':'Skipped dargas saved ✓');if(!r.error)c.skipped_dargas=list;drawClasses();});
 $('c-table').addEventListener('click',async e=>{const id=e.target.dataset.email;if(!id)return;const st=students.find(x=>x.id===id);
   const v=prompt(`Parent email for ${studentLabel(st)} (leave empty to remove):`,st.parent_email||'');if(v===null)return;
   const r=await sb.from('students').update({parent_email:v.trim()||null}).eq('id',id);
@@ -636,17 +645,18 @@ $('r-ai').onclick=async()=>{
 
 start();
 </script>
-<script src="oldmarks.js?v=2"></script>
+<script src="oldmarks.js?v=4"></script>
 <script src="testview.js?v=3"></script>
-<script src="patterns.js?v=1"></script>
-<script src="reports.js?v=22"></script>
+<script src="patterns.js?v=2"></script>
+<script src="reports.js?v=24"></script>
 <script src="teachers.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="progress.js?v=2"></script>
-<script src="emails.js?v=9"></script>
+<script src="resultpdf.js?v=2"></script>
+<script src="emails.js?v=10"></script>
 <script src="wordlists.js?v=1"></script>
 <script src="edits.js?v=4"></script>
-<script src="assess.js?v=9"></script>
-<script src="results-v2.js?v=6"></script>
+<script src="assess.js?v=11"></script>
+<script src="results-v2.js?v=7"></script>
 </body>
 </html>

@@ -88,7 +88,7 @@ async function load(){
   catch(err){console.error(err);if(my===req)msg('Could not load the results. Check the internet connection and press Refresh.');return;}
   if(my!==req)return;msg('');
   const t=(a,b)=>new Date(a.created_at)-new Date(b.created_at);olds=o.sort(t);news=n.sort(t);
-  const bo=KO.byBoy(olds),bn=KO.byBoy(news);boys={};for(const id of ids)boys[id]=KO.boy(bo[id],bn[id]);
+  const bo=KO.byBoy(olds),bn=KO.byBoy(news);boys={};for(const id of ids)boys[id]=KO.boy(bo[id],bn[id],students.find(s=>s.id===id)?.class_id);
   drawOverview();if(student&&boys[student])drawCard(student);else{student=null;$('rp-card').hidden=true;}
 }
 const boyOf=sid=>boys[sid]||KO.boy([],[]);
@@ -101,16 +101,20 @@ const holdTitle=b=>b.hold>13?'All 13 dargas passed':KV.title('d'+b.hold);
 
 // ---- Class grid ----
 function cell(m){if(!m)return '';
+  if(m.skip)return `<span class="rp-cell rp-a" title="His class skips this darga, so it counts as passed">skip</span>`;
+  if(m.na)return `<span class="rp-cell rp-o" title="${esc(`NA (not tested) · ${fmtDate(m.t.created_at)}${m.t.status==='approved'?'':' · waiting for approval'}`)}">NA</span>`;
   if(m.isNew){const t=m.t;return `<span class="rp-cell rp-${CLS[m.color]}" title="${esc(`${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`)}">${m.pct}%${t.fluency?`<small>${t.fluency}/min</small>`:''}</span>`;}
   if(!m.res)return `<span class="rp-cell rp-a rp-old" title="${m.also?'Passed old ז, so he counts as past ה too':'Counted as passed in the old system'}">✓</span>`;
   return `<span class="rp-cell rp-${CLS[m.color]} rp-old" title="${esc(`Old darga ${m.old} · ${fmtDate(m.t.created_at)}`)}">${m.res.correct}/${m.res.total}${m.res.fluency!=null?`<small>${Math.round(m.res.fluency)}/min</small>`:''}</span>`;}
 function drawOverview(){
   const kids=students.filter(s=>s.class_id===cls);
-  // Only dargas someone in this class has a mark on, so the grid stays short
-  const cols=N13.filter(n=>kids.some(k=>boyOf(k.id).marks[n])),rules=news.some(isRules);
-  const head=`<tr><th>Student</th><th>Now on</th>${cols.map(n=>`<th class="rp-he" title="${esc(KV.title('d'+n))}">${HEB[n]}</th>`).join('')}${rules?'<th class="rp-he">כללים</th>':''}<th>Last test</th></tr>`;
-  $('rp-overview').innerHTML=kids.length?`<table class="rp-grid" dir="rtl">${head}${kids.map(s=>{const b=boyOf(s.id),mine=newOf(s.id),r=mine.filter(isRules).pop(),last=mine[mine.length-1]||oldOf(s.id).pop();
-    return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${b.hold>13?'✓ all':`<span class="rp-he">${HEB[b.hold]}</span>`}</td>`+cols.map(n=>`<td>${cell(b.marks[n])}</td>`).join('')+
+  // All 13 dargas, the rules test and the grand-test rounds ב–ד (Rabbi Greenfeld's spec), each boy's latest result
+  const cols=N13,rules=true,RND=[2,3,4];
+  const head=`<tr><th>Student</th><th>Now on</th>${cols.map(n=>`<th class="rp-he" title="${esc(KV.title('d'+n))}">${HEB[n]}</th>`).join('')}${RND.map(r=>`<th class="rp-he" title="${esc(KV.title('d13',r))}">יג·${'אבגד'[r-1]}</th>`).join('')}${rules?'<th class="rp-he">כללים</th>':''}<th>Last test</th></tr>`;
+  const round=(mine,r)=>{const t=mine.filter(x=>x.test==='d13'&&x.round===r&&!x.na).pop();
+    return t?`<span class="rp-cell rp-v" title="${esc(`${KV.title('d13',r)} · ${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`)}">${t.pct}%${t.fluency?`<small>${t.fluency}/min</small>`:''}</span>`:'';};
+  $('rp-overview').innerHTML=kids.length?`<table class="rp-grid" dir="rtl">${head}${kids.map(s=>{const b=boyOf(s.id),mine=newOf(s.id),r=mine.filter(t=>isRules(t)&&!t.na).pop(),last=mine[mine.length-1]||oldOf(s.id).pop();
+    return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${b.hold>13?'✓ all':`<span class="rp-he">${HEB[b.hold]}</span>`}</td>`+cols.map(n=>`<td>${cell(b.marks[n])}</td>`).join('')+RND.map(r=>`<td>${round(mine,r)}</td>`).join('')+
       (rules?`<td>${r?`<span class="rp-cell rp-v">${scoreOf(r)}</span>`:''}</td>`:'')+`<td>${last?fmtDate(last.created_at):'—'}</td></tr>`;}).join('')}</table>`:'<p>No students in this class.</p>';
 }
 $('rp-overview').onclick=e=>{const tr=e.target.closest('tr[data-sid]');if(tr)drawCard(tr.dataset.sid);};
@@ -120,11 +124,12 @@ $('rp-overview').onclick=e=>{const tr=e.target.closest('tr[data-sid]');if(tr)dra
 const keyOf=t=>t.test+(laterRound(t)?'r'+t.round:'');
 function dargaTable(sid){const b=boyOf(sid),mine=newOf(sid),out=[],name=x=>`<b class="rp-he">${esc(x)}</b>`;
   const row=list=>{const t=list[list.length-1],k=keyOf(t);
-    out.push(`<tr class="rp-open" data-open="${t.id}" data-slot="${k}"><td><span class="rp-arrow">◂</span> ${name(KV.title(t.test,t.round))}${list.length>1?` <bdi dir="ltr" class="muted">(${list.length} tries)</bdi>`:''}</td>
-      <td><span class="rp-chip rp-${colorCls(t)}">${isRules(t)?'Rules':laterRound(t)?'Progress':LABEL[t.color]||''}</span></td><td>${scoreOf(t)}${isRules(t)?'':` <span class="muted">${t.correct}/${t.total}</span>`}</td><td>${t.fluency?t.fluency+' <span class="muted">/min</span>':''}</td><td>${fmtDate(t.created_at)}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}</td></tr>
+    out.push(`<tr${t.na?'':` class="rp-open" data-open="${t.id}" data-slot="${k}"`}><td><span class="rp-arrow">${t.na?"":"◂"}</span> ${name(KV.title(t.test,t.round))}${list.length>1?` <bdi dir="ltr" class="muted">(${list.length} tries)</bdi>`:''}</td>
+      <td>${t.na?'<span class="rp-chip rp-o" title="Not tested / could not be tested">NA</span>':`<span class="rp-chip rp-${colorCls(t)}">${isRules(t)?'Rules':laterRound(t)?'Progress':LABEL[t.color]||''}</span>`}</td><td>${t.na?'':scoreOf(t)}${isRules(t)||t.na?'':` <span class="muted">${t.correct}/${t.total}</span>`}</td><td>${t.fluency?t.fluency+' <span class="muted">/min</span>':''}</td><td>${fmtDate(t.created_at)}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}</td></tr>
       <tr class="rp-slot" id="slot-${k}" hidden><td colspan="6" class="rp-detail" dir="ltr"></td></tr>`);};
   for(const n of N13){const list=mine.filter(t=>t.test==='d'+n&&!laterRound(t)),m=b.old.marks[n];
     if(list.length)row(list);
+    else if(b.marks[n]?.skip)out.push(`<tr><td><span class="rp-arrow"></span> ${name(KV.title('d'+n))}</td><td><span class="rp-chip rp-a">Class skips it</span></td><td></td><td></td><td></td><td></td></tr>`);
     else if(m)out.push(`<tr><td><span class="rp-arrow"></span> ${name(KV.title('d'+n))}</td><td><span class="rp-chip rp-${m.res?CLS[m.color]:'a'} rp-old">${m.res?LABEL[m.color]:'Counted as passed'}</span></td><td>${m.res?`${m.res.correct}/${m.res.total}`:''}</td><td>${m.res?.fluency!=null?Math.round(m.res.fluency)+' <span class="muted">/min</span>':''}</td><td>${m.t?fmtDate(m.t.created_at):''}</td><td><span class="muted">Old mark</span></td></tr>`);}
   for(const r of[2,3,4]){const list=mine.filter(t=>t.test==='d13'&&t.round===r);if(list.length)row(list);}
   const rules=mine.filter(isRules);if(rules.length)row(rules);
@@ -163,7 +168,7 @@ function drawCard(sid){
   const lt=tally(all.letter).slice(0,4),nk=tally(all.nikud).slice(0,4);
   const missed=[...new Set(oldOf(sid).flatMap(t=>(t.letters_missed||'').split(',').map(x=>x.trim()).filter(Boolean)))];
   const wsLetters=(lt.length?lt.map(([x])=>x):missed.map(x=>x[0])).filter((x,i,a)=>a.indexOf(x)===i).slice(0,3);
-  const full=mine.filter(t=>!isRules(t)),avg=full.length?Math.round(full.reduce((a,t)=>a+t.pct,0)/full.length):null,wait=mine.filter(t=>t.status!=='approved').length;
+  const full=mine.filter(t=>!isRules(t)&&!t.na),avg=full.length?Math.round(full.reduce((a,t)=>a+t.pct,0)/full.length):null,wait=mine.filter(t=>t.status!=='approved').length;
   $('rp-card').innerHTML=`
     <div class="rp-head" dir="rtl"><div><h2 style="margin:0" class="rp-he">${esc(studentLabel(s))}</h2><p class="muted" style="margin:2px 0">${esc(c?.name||'')} · Kriah report · ${fmtDate(Date.now())}</p></div>
       <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap">${window.IS_ADMIN?'<button class="btn" type="button" data-share-report="1">Copy link for parents</button>':''}
@@ -198,10 +203,10 @@ function drawCard(sid){
 const testPayload=t=>({v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,
   steps:(t.practice||[]).filter(p=>p&&p.step)});
 function payload(sid,only){const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id),ok=only?[only]:newOf(sid).filter(t=>t.status==='approved');
-  const base={v:2,name:studentLabel(s),cls:c?.name||'',made:Date.now(),tests:ok.slice(-10).reverse().map(testPayload)};if(only)return base;
-  const b=KO.boy(oldOf(sid),ok);
+  const base={v:2,name:studentLabel(s),cls:c?.name||'',made:Date.now(),tests:ok.filter(t=>!t.na).slice(-10).reverse().map(testPayload)};if(only)return base;
+  const b=KO.boy(oldOf(sid),ok,students.find(s=>s.id===sid)?.class_id);
   return{...base,holding:b.hold>13?'All 13 dargas passed':KV.title('d'+b.hold),passed:b.passed.size,total:13,
-    skills:N13.map(n=>{const m=b.marks[n];return{n:HEB[n],name:KV.heName(n),st:!m?'Not tested':m.res||m.isNew?MEANS[m.color]:'Passed',sc:m?.isNew?m.pct:null};})};}
+    skills:N13.map(n=>{const m=b.marks[n];return{n:HEB[n],name:KV.heName(n),st:!m||m.na?'Not tested':m.res||m.isNew?MEANS[m.color]:'Passed',sc:m?.isNew&&!m.na?m.pct:null};})};}
 
 // ---- Tailored practice worksheets ----
 const NK={komatz:'\u05B8',patach:'\u05B7',tzeirei:'\u05B5',segol:'\u05B6',chirik:'\u05B4',cholam:'\u05B9',kubutz:'\u05BB',shuruk:'\u05D5\u05BC',sheva:'\u05B0'};
@@ -263,7 +268,7 @@ async function share(obj){
 }
 $('rp-card').addEventListener('click',async e=>{
   const at=k=>e.target.closest(`[data-${k}]`),op=e.target.closest('tr.rp-open'),tr=at('try'),wf=at('ws-from'),st=at('share-test'),sr=at('share-report'),mk=at('ws-make'),del=at('del');
-  const pt=at('patterns');if(pt&&window.KP){const s=students.find(x=>x.id===student);KP.open(studentLabel(s),newOf(student).filter(t=>t.test===pt.dataset.patterns).sort((a,b)=>a.created_at<b.created_at?-1:1));return;}
+  const pt=at('patterns');if(pt&&window.KP){const s=students.find(x=>x.id===student);KP.open(studentLabel(s),newOf(student).filter(t=>t.test===pt.dataset.patterns&&!t.na).sort((a,b)=>a.created_at<b.created_at?-1:1));return;}
   if(del){const t=news.find(x=>x.id===del.dataset.del);if(!t)return;
     if(!confirm(`Delete this test (${KV.title(t.test,t.round)}, ${fmtDate(t.created_at)}) and its recording? This cannot be undone.`))return;
     const r=await sb.from('tests_v2').delete().eq('id',t.id);if(r.error){msg('Could not delete the test.');return;}

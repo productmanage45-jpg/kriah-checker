@@ -4,7 +4,7 @@
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const HEB=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג'];
 const testName=(t,r)=>t==='rules'?'כְּלָלִים':`דרגא ${HEB[+t.slice(1)]}`+(t==='d13'?` · פַּעַם ${['א','ב','ג','ד'][(r||1)-1]}`:'');
-const DOT={green:'#16a34a',yellow:'#eab308',red:'#dc2626'};
+const DOT={green:'#16a34a',yellow:'#eab308',red:'#dc2626',na:'#f59e0b'};
 const btn=document.createElement('button');btn.className='btn';btn.type='button';btn.dataset.view='results2';btn.textContent='Results';
 document.querySelector('#nav [data-view=review]').before(btn);
 const sec=document.createElement('section');sec.id='v-results2';sec.hidden=true;
@@ -26,20 +26,20 @@ btn.onclick=async()=>{document.querySelectorAll('main > section, .wrap > section
   $('rv-approve-all').hidden=!window.IS_ADMIN;await draw();await drawHold();};
 const st2=document.createElement('style');st2.textContent=`#rv-hold th,#rv-hold td{text-align:center;padding:6px 5px;white-space:nowrap}#rv-hold th:first-child,#rv-hold td:first-child{text-align:right}
 .rv-c{display:inline-block;min-width:38px;padding:3px 5px;border-radius:7px;border:1.5px solid transparent;font-size:.85rem;color:#111827;unicode-bidi:isolate;direction:ltr}.rv-c.old{border:1.5px dashed #6b7280}
-.rv-green{background:#cdeccb}.rv-yellow{background:#fbeeb0}.rv-red{background:#f6c9c9}`;document.head.append(st2);
+.rv-green{background:#cdeccb}.rv-yellow{background:#fbeeb0}.rv-red{background:#f6c9c9}.rv-na{background:#fde4c8;color:#9a4d06}`;document.head.append(st2);
 let holdReq=0;
 async function drawHold(){const req=++holdReq,cid=$('rv-class').value,T=$('rv-hold');$('rv-counts').textContent='';T.innerHTML='<tr><td class="muted">Loading…</td></tr>';
-  let olds,news;try{const ids=cid?students.filter(s=>s.class_id===cid).map(s=>s.id):null;[olds,news]=await Promise.all([KO.rows('tests',KO.COLS,ids),KO.rows('tests_v2','student_id,test,color,round,pct,created_at',ids)]);}
+  let olds,news;try{const ids=cid?students.filter(s=>s.class_id===cid).map(s=>s.id):null;[olds,news]=await Promise.all([KO.rows('tests',KO.COLS,ids),KO.rows('tests_v2','student_id,test,color,round,pct,created_at,na',ids)]);}
   catch(err){console.error(err);if(req===holdReq)T.innerHTML='<tr><td>Could not load the marks.</td></tr>';return;}
   if(req!==holdReq)return;
   const o=KO.byBoy(olds),n=KO.byBoy(news),count={};
   let h='';for(const c of classes.filter(c=>!cid||c.id===cid)){const boys=students.filter(s=>s.class_id===c.id);if(!boys.length)continue;
     h+=`<tr><th>${e(c.name)}</th>${HEB.slice(1).map(x=>`<th>${x}</th>`).join('')}<th>מחזיק ב</th></tr>`;
-    for(const s of boys){const b=KO.boy(o[s.id],n[s.id]);count[b.hold]=(count[b.hold]||0)+1;
+    for(const s of boys){const b=KO.boy(o[s.id],n[s.id],s.class_id);count[b.hold]=(count[b.hold]||0)+1;
       h+=`<tr><td><b>${e(studentLabel(s))}</b></td>`+HEB.slice(1).map((x,i)=>{const m=b.marks[i+1];if(!m)return '<td></td>';
-        const txt=m.isNew?m.pct+'%':m.res?`${m.res.correct}/${m.res.total}`:'✓';
-        const tip=m.isNew?'New test':m.assumed?'Counted as passed in the old system':m.also?'Passed old ז, so he counts as past ה too':`Old darga ${m.old}`;
-        return `<td><span class="rv-c rv-${m.color}${m.isNew?'':' old'}" title="${e(tip)}">${txt}</span></td>`;}).join('')+`<td><b>${b.hold>13?'סיים':HEB[b.hold]}</b></td></tr>`;}}
+        const txt=m.skip?'skip':m.na?'NA':m.isNew?m.pct+'%':m.res?`${m.res.correct}/${m.res.total}`:'✓';
+        const tip=m.skip?'His class skips this darga, so it counts as passed':m.na?'NA (not tested)':m.isNew?'New test':m.assumed?'Counted as passed in the old system':m.also?'Passed old ז, so he counts as past ה too':`Old darga ${m.old}`;
+        return `<td><span class="rv-c rv-${m.na?'na':m.color}${m.isNew||m.skip?'':' old'}" title="${e(tip)}">${txt}</span></td>`;}).join('')+`<td><b>${b.hold>13?'סיים':HEB[b.hold]}</b></td></tr>`;}}
   T.innerHTML=h||'<tr><td class="muted">No boys.</td></tr>';
   $('rv-counts').innerHTML=Object.keys(count).map(Number).sort((a,b)=>a-b).map(k=>`<b>${k>13?'סיים':'דרגא '+HEB[k]}</b>: ${count[k]}`).join(' · ');}
 let rows=[];
@@ -49,7 +49,7 @@ async function draw(){let q=sb.from('tests_v2').select('*').order('created_at',{
   rows=r.data;const name=id=>{const s=students.find(x=>x.id===id);return s?studentLabel(s):'?';};
   $('rv-table').innerHTML='<tr><th>Date</th><th>Boy</th><th>Test</th><th>Score</th><th>Fluency</th><th>Status</th><th></th></tr>'+(rows.length?rows.map(t=>`<tr>
     <td>${new Date(t.created_at).toLocaleDateString()}</td><td><b>${e(name(t.student_id))}</b></td><td class="he">${e(testName(t.test,t.round))}</td>
-    <td><span style="display:inline-block;width:12px;height:12px;border-radius:6px;background:${DOT[t.color]||'#9ca3af'};margin-right:6px"></span>${t.test==='rules'?`${t.rules_known}/13 rules`:`${t.pct}% <span class="muted">(${t.correct}/${t.total})</span>`}</td>
+    <td><span style="display:inline-block;width:12px;height:12px;border-radius:6px;background:${DOT[t.color]||'#9ca3af'};margin-right:6px"></span>${t.na?'<b>NA</b> <span class="muted">(not tested)</span>':t.test==='rules'?`${t.rules_known}/13 rules`:`${t.pct}% <span class="muted">(${t.correct}/${t.total})</span>`}</td>
     <td>${t.fluency?t.fluency+'/min':'–'}${window.IS_ADMIN&&t.audio_path?` <button class="btn" style="padding:3px 10px;font-size:.85rem" data-play="${t.id}" type="button">▶ Listen</button>`:''}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}${t.emailed_at?`<br><span class="muted" style="font-size:.85rem" title="${e(t.emailed_to||'')}">${/^TEST/.test(t.emailed_to||'')?'Test email':'Emailed'} ${new Date(t.emailed_at).toLocaleDateString()}</span>`:''}</td>
     <td>${window.IS_ADMIN&&t.status!=='approved'?`<button class="btn" style="padding:3px 10px;font-size:.85rem" data-ok="${t.id}" type="button">Approve</button> `:''}${window.IS_ADMIN||t.status!=='approved'?`<button class="btn no" style="padding:3px 10px;font-size:.85rem" data-del="${t.id}" type="button">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="7" class="muted">Nothing here.</td></tr>');}
 async function approve(ids){if(!ids.length)return;const{data:u}=await sb.auth.getUser();

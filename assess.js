@@ -49,7 +49,7 @@ setup.appendChild(row);
 const wrap=document.createElement('div');wrap.className='ka-wrap';wrap.innerHTML='<div class="ka-stage" id="ka-stage"></div>';
 $('t-card').after(wrap);
 const bar=document.createElement('div');bar.className='ka-bar';
-bar.innerHTML=`<button class="btn" id="ka-full" type="button">Full screen</button><button class="btn" id="ka-print" type="button">Print paper test</button><span class="muted" id="ka-note"></span><button class="btn" id="ka-next" type="button">Next student ›</button>`;
+bar.innerHTML=`<button class="btn" id="ka-full" type="button">Full screen</button><button class="btn" id="ka-print" type="button">Print paper test</button><span class="muted" id="ka-note"></span><button class="btn" id="ka-na" type="button" title="Not tested / could not be tested (absent, refused…). It never passes the darga.">NA</button><button class="btn" id="ka-next" type="button">Next student ›</button>`;
 wrap.after(bar);
 const ask=document.createElement('dialog');ask.id='ka-ask';
 ask.innerHTML=`<h3 style="margin:0 0 6px">Save this test?</h3><p class="muted" style="margin:0 0 12px" id="ka-ask-who"></p>
@@ -270,15 +270,15 @@ async function loadClass(){S.cls=[];S.hist=[];if(!sb)return;const sid=$('t-stude
       S.hist.push({fl:mine.fluency,avg:v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):mine.fluency});}}
   if(S.screen==='res')draw();}
 let holdReq=0;
-async function refreshHold(){if(!sb||!A)return;const sid=$('t-student').value,sel=$('ka-test'),req=++holdReq;S.passed=new Set();S.oldPassed=new Set();S.holdN=1;S.holdErr=false;
+async function refreshHold(){if(!sb||!A)return;const sid=$('t-student').value,sel=$('ka-test'),req=++holdReq;S.passed=new Set();S.oldPassed=new Set();S.skipped=new Set();S.holdN=1;S.holdErr=false;
   if(sid&&sid!=='training'){
-    const[r,o]=await Promise.all([sb.from('tests_v2').select('test,color,round,pct,created_at').eq('student_id',sid),sb.from('tests').select(KO.COLS).eq('student_id',sid)]);
+    const[r,o]=await Promise.all([sb.from('tests_v2').select('test,color,round,pct,created_at,na').eq('student_id',sid),sb.from('tests').select(KO.COLS).eq('student_id',sid)]);
     if(req!==holdReq)return;                       // another boy was picked meanwhile
     S.holdErr=!!(r.error||o.error);
-    const b=KO.boy(o.data,r.data);b.passed.forEach(n=>S.passed.add('d'+n));
-    S.oldPassed=new Set([...b.old.passed].filter(n=>!b.now.passed.has(n)));S.holdN=Math.min(13,b.hold);}
+    const b=KO.boy(o.data,r.data,$('t-class').value);b.passed.forEach(n=>S.passed.add('d'+n));
+    S.oldPassed=new Set([...b.old.passed].filter(n=>!b.now.passed.has(n)));S.skipped=new Set(b.skipped);S.holdN=Math.min(13,b.hold);}
   [...sel.options].forEach(o=>{const n=/^d(\d+)$/.exec(o.value);const lock=n&&+n[1]>S.holdN&&!window.IS_ADMIN;o.disabled=lock;
-    o.textContent=(lock?'🔒 ':'')+o.dataset.label+(n&&S.passed.has(o.value)?(S.oldPassed.has(+n[1])?' ✓ (old mark)':' ✓'):'');});
+    o.textContent=(lock?'🔒 ':'')+o.dataset.label+(n&&S.passed.has(o.value)?(S.skipped.has(+n[1])?' ✓ (class skips it)':S.oldPassed.has(+n[1])?' ✓ (old mark)':' ✓'):'');});
   if(sel.selectedOptions[0]?.disabled||sel.dataset.auto!=='0'){sel.value='d'+S.holdN;}
   pick();}
 function pick(){const v=$('ka-test').value;S.test=v;S.round=+$('ka-round').value||1;$('ka-round-box').hidden=true;
@@ -286,7 +286,7 @@ function pick(){const v=$('ka-test').value;S.test=v;S.round=+$('ka-round').value
   $('ka-info').textContent=!sid||sid==='training'?'Pick a boy to start.':isRules()?'13 rules, 3 items each. Only the underlined part of each word can be marked.':
     S.holdErr?'Could not load his earlier marks, so this may not be the darga he is holding. Check the internet connection and pick him again.':
     S.passed.has('d13')&&S.holdN===13?'He passed all 13 dargas.':
-    `He is holding on darga ${HEB[S.holdN]}.${S.oldPassed.size?` Passed in the old system: ${[...S.oldPassed].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${+v.slice(1)>S.holdN?' (Admin: testing ahead.)':''} Green or yellow passes; red keeps it locked.`;
+    `He is holding on darga ${HEB[S.holdN]}.${S.oldPassed.size?` Passed in the old system: ${[...S.oldPassed].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${S.skipped.size?` His class skips: ${[...S.skipped].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${+v.slice(1)>S.holdN?' (Admin: testing ahead.)':''} Green or yellow passes; red keeps it locked.`;
   loadClass();}
 async function save(){if(S.saved||!who())return;const sid=$('t-student').value,cid=$('t-class').value;const{data:u}=await sb.auth.getUser();
   let row={student_id:sid,class_id:cid,teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:S.marks,secs:Math.round(secs())};
@@ -301,6 +301,15 @@ async function save(){if(S.saved||!who())return;const sid=$('t-student').value,c
   const r=await sb.from('tests_v2').insert(row);
   if(r.error){console.error(r.error);msg(/tests_v2/.test(r.error.message||'')?'The new results table is not set up yet (run sql/tests-v2.sql).':'Could not save. Check the internet connection and try again.');return;}
   S.saved=true;const done=who();nextStudent();msg(`Saved ✓ ${done}. It waits for approval before anything goes to parents. Now: ${who()||'end of class'}.`);}
+// NA: "not tested / could not be tested" (the old sheet's NA). Saves a result with no marks; it never passes the darga and waits for approval like any result.
+async function saveNA(){const sid=$('t-student').value,cid=$('t-class').value;if(!who()||!sid||sid==='training'){msg('Pick a boy first.');return;}
+  if(touched()&&!S.saved&&!confirm('This test has marks that are not saved. Mark him NA instead and lose them?'))return;
+  if(!confirm(`Mark ${who()} NA (not tested) on ${isRules()?'the rules test':`darga ${HEB[+S.test.slice(1)]}${S.test==='d13'&&S.round>1?` (round ${HEB[S.round]})`:''}`}?`))return;
+  const{data:u}=await sb.auth.getUser();
+  const r=await sb.from('tests_v2').insert({student_id:sid,class_id:cid,teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:{},na:true,color:'na'});
+  if(r.error){console.error(r.error);msg(/\bna\b/.test(r.error.message||'')?'NA is not set up yet (run sql/class-skips.sql).':'Could not save. Check the internet connection and try again.');return;}
+  const done=who();S.saved=true;nextStudent();msg(`Saved NA ✓ ${done}. Now: ${who()||'end of class'}.`);}
+$('ka-na').onclick=saveNA;
 async function refreshHoldQuiet(){const sel=$('ka-test');sel.dataset.auto='0';await refreshHold();}
 function nextStudent(){const el=$('t-student');if(el.selectedIndex<el.options.length-1)el.selectedIndex++;$('ka-test').dataset.auto='1';refreshHold();}
 $('ka-next').onclick=()=>{if(touched()&&!S.saved){$('ka-ask-who').textContent=`${who()||'This student'}: this test is not saved yet.`;ask.showModal();return;}nextStudent();msg('');};
