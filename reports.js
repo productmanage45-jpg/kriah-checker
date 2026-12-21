@@ -68,6 +68,7 @@ sec.innerHTML=`<div class="card no-print"><div class="row">
     <button class="btn" id="rp-refresh" type="button">Refresh</button></div>
     <p class="muted">Each box is green, yellow or red, with the score and the fluency (correct sounds per minute). <b>Dashed boxes are old marks</b>, moved to the new darga numbers.
       ✓ = counted as passed. Click a boy for his report card.</p></div>
+  <div class="card no-print" id="rp-ksctl" style="padding-block:8px"></div>
   <div class="card scroll no-print" id="rp-overview" dir="rtl"></div>
   <div class="card" id="rp-card" hidden></div>`;
 $('v-classes').after(sec);
@@ -77,14 +78,14 @@ document.querySelectorAll('#nav [data-view]').forEach(b=>{if(b!==btn)b.addEventL
 btn.onclick=async()=>{for(const v of['setup','login','test','review','classes'])$('v-'+v).hidden=true;
   document.querySelectorAll('#nav [data-view]').forEach(b=>b.classList.toggle('on',b===btn));sec.hidden=false;msg('');
   fillClasses();await load();};
-function fillClasses(){const keep=$('rp-class').value;$('rp-class').innerHTML=classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');if(keep)$('rp-class').value=keep;}
+function fillClasses(){const keep=$('rp-class').value;$('rp-class').innerHTML=classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')+(window.IS_ADMIN||window.KS?.ROLE==='resource'?'<option value="*">All classes (whole school)</option>':'');if(keep)$('rp-class').value=keep;}
 $('rp-class').onchange=load;$('rp-refresh').onclick=load;
 
 let req=0;
 async function load(){
   const my=++req;cls=$('rp-class').value;if(!cls){$('rp-overview').innerHTML='<p>Add a class first.</p>';return;}
-  msg('Loading…');const ids=students.filter(s=>s.class_id===cls).map(s=>s.id);let o,n;
-  try{[o,n]=await Promise.all([KO.rows('tests','*',ids),KO.rows('tests_v2','*',ids),KV.load()]);}
+  msg('Loading…');const ids=students.filter(s=>cls==='*'||s.class_id===cls).map(s=>s.id);let o,n;
+  try{[o,n]=await Promise.all([KO.rows('tests','*',ids),KO.rows('tests_v2','*',ids),KV.load(),window.KS?KS.load():null]);}
   catch(err){console.error(err);if(my===req)msg('Could not load the results. Check the internet connection and press Refresh.');return;}
   if(my!==req)return;msg('');
   const t=(a,b)=>new Date(a.created_at)-new Date(b.created_at);olds=o.sort(t);news=n.sort(t);
@@ -103,20 +104,24 @@ const holdTitle=b=>b.hold>13?'All 13 dargas passed':KV.title('d'+b.hold);
 function cell(m){if(!m)return '';
   if(m.skip)return `<span class="rp-cell rp-a" title="His class skips this darga, so it counts as passed">skip</span>`;
   if(m.na)return `<span class="rp-cell rp-o" title="${esc(`NA (not tested) · ${fmtDate(m.t.created_at)}${m.t.status==='approved'?'':' · waiting for approval'}`)}">NA</span>`;
-  if(m.isNew){const t=m.t;return `<span class="rp-cell rp-${CLS[m.color]}" title="${esc(`${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`)}">${m.pct}%${t.fluency?`<small>${t.fluency}/min</small>`:''}</span>`;}
+  if(m.isNew){const t=m.t,tip=esc(`${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`);
+    if(window.KS)return `<span style="display:block" title="${tip}">${KS.box(t,m.pct+'%','rp-'+CLS[m.color])}</span>`;return `<span class="rp-cell rp-${CLS[m.color]}" title="${esc(`${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`)}">${m.pct}%${t.fluency?`<small>${t.fluency}/min</small>`:''}</span>`;}
   if(!m.res)return `<span class="rp-cell rp-a rp-old" title="${m.also?'Passed old ז, so he counts as past ה too':'Counted as passed in the old system'}">✓</span>`;
   return `<span class="rp-cell rp-${CLS[m.color]} rp-old" title="${esc(`Old darga ${m.old} · ${fmtDate(m.t.created_at)}`)}">${m.res.correct}/${m.res.total}${m.res.fluency!=null?`<small>${Math.round(m.res.fluency)}/min</small>`:''}</span>`;}
 function drawOverview(){
-  const kids=students.filter(s=>s.class_id===cls);
+  const kids=cls==='*'?classes.flatMap(c=>students.filter(s=>s.class_id===c.id)):students.filter(s=>s.class_id===cls);
+  if($('rp-ksctl')&&window.KS)$('rp-ksctl').innerHTML=KS.gridControls();let lastCls=null;
   // All 13 dargas, the rules test and the grand-test rounds ב–ד (Rabbi Greenfeld's spec), each boy's latest result
   const cols=N13,rules=true,RND=[2,3,4];
   const head=`<tr><th>Student</th><th>Now on</th>${cols.map(n=>`<th class="rp-he" title="${esc(KV.title('d'+n))}">${HEB[n]}</th>`).join('')}${RND.map(r=>`<th class="rp-he" title="${esc(KV.title('d13',r))}">יג·${'אבגד'[r-1]}</th>`).join('')}${rules?'<th class="rp-he">כללים</th>':''}<th>Last test</th></tr>`;
   const round=(mine,r)=>{const t=mine.filter(x=>x.test==='d13'&&x.round===r&&!x.na).pop();
+    if(t&&window.KS)return `<span style="display:block" title="${esc(`${KV.title('d13',r)} · ${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds`)}">${KS.box(t,t.pct+'%','rp-v')}</span>`;
     return t?`<span class="rp-cell rp-v" title="${esc(`${KV.title('d13',r)} · ${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`)}">${t.pct}%${t.fluency?`<small>${t.fluency}/min</small>`:''}</span>`:'';};
-  $('rp-overview').innerHTML=kids.length?`<table class="rp-grid" dir="rtl">${head}${kids.map(s=>{const b=boyOf(s.id),mine=newOf(s.id),r=mine.filter(t=>isRules(t)&&!t.na).pop(),last=mine[mine.length-1]||oldOf(s.id).pop();
-    return `<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${b.hold>13?'✓ all':`<span class="rp-he">${HEB[b.hold]}</span>`}</td>`+cols.map(n=>`<td>${cell(b.marks[n])}</td>`).join('')+RND.map(r=>`<td>${round(mine,r)}</td>`).join('')+
+  $('rp-overview').innerHTML=kids.length?`<table class="rp-grid" dir="rtl">${head}${kids.map(s=>{const sep=cls==='*'&&s.class_id!==lastCls?`<tr><td colspan="20" style="background:color-mix(in srgb,var(--accent) 9%,var(--card));font-weight:700">${esc(classes.find(c=>c.id===s.class_id)?.name||'')}</td></tr>`:'';lastCls=s.class_id;const b=boyOf(s.id),mine=newOf(s.id),r=mine.filter(t=>isRules(t)&&!t.na).pop(),last=mine[mine.length-1]||oldOf(s.id).pop();
+    return sep+`<tr class="click" data-sid="${s.id}"><td><b>${esc(studentLabel(s))}</b></td><td>${b.hold>13?'✓ all':`<span class="rp-he">${HEB[b.hold]}</span>`}</td>`+cols.map(n=>`<td>${cell(b.marks[n])}</td>`).join('')+RND.map(r=>`<td>${round(mine,r)}</td>`).join('')+
       (rules?`<td>${r?`<span class="rp-cell rp-v">${scoreOf(r)}</span>`:''}</td>`:'')+`<td>${last?fmtDate(last.created_at):'—'}</td></tr>`;}).join('')}</table>`:'<p>No students in this class.</p>';
 }
+document.addEventListener('ks-mode',()=>{if(cls&&!sec.hidden)drawOverview();});
 $('rp-overview').onclick=e=>{const tr=e.target.closest('tr[data-sid]');if(tr)drawCard(tr.dataset.sid);};
 
 // ---- Report card ----
@@ -125,7 +130,7 @@ const keyOf=t=>t.test+(laterRound(t)?'r'+t.round:'');
 function dargaTable(sid){const b=boyOf(sid),mine=newOf(sid),out=[],name=x=>`<b class="rp-he">${esc(x)}</b>`;
   const row=list=>{const t=list[list.length-1],k=keyOf(t);
     out.push(`<tr${t.na?'':` class="rp-open" data-open="${t.id}" data-slot="${k}"`}><td><span class="rp-arrow">${t.na?"":"◂"}</span> ${name(KV.title(t.test,t.round))}${list.length>1?` <bdi dir="ltr" class="muted">(${list.length} tries)</bdi>`:''}</td>
-      <td>${t.na?'<span class="rp-chip rp-o" title="Not tested / could not be tested">NA</span>':`<span class="rp-chip rp-${colorCls(t)}">${isRules(t)?'Rules':laterRound(t)?'Progress':LABEL[t.color]||''}</span>`}</td><td>${t.na?'':scoreOf(t)}${isRules(t)||t.na?'':` <span class="muted">${t.correct}/${t.total}</span>`}</td><td>${t.fluency?t.fluency+' <span class="muted">/min</span>':''}</td><td>${fmtDate(t.created_at)}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}</td></tr>
+      <td>${t.na?'<span class="rp-chip rp-o" title="Not tested / could not be tested">NA</span>':`<span class="rp-chip rp-${colorCls(t)}">${isRules(t)?'Rules':laterRound(t)?'Progress':LABEL[t.color]||''}</span>${window.KS&&!t.na&&KS.color(t)&&KS.color(t)!=='none'?' Speed: '+KS.speedChip(t):''}`}</td><td>${t.na?'':scoreOf(t)}${isRules(t)||t.na?'':` <span class="muted">${t.correct}/${t.total}</span>`}</td><td>${t.fluency?t.fluency+' <span class="muted">/min</span>':''}</td><td>${fmtDate(t.created_at)}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}</td></tr>
       <tr class="rp-slot" id="slot-${k}" hidden><td colspan="6" class="rp-detail" dir="ltr"></td></tr>`);};
   for(const n of N13){const list=mine.filter(t=>t.test==='d'+n&&!laterRound(t)),m=b.old.marks[n];
     if(list.length)row(list);
@@ -181,6 +186,7 @@ function drawCard(sid){
     <p class="muted no-print" style="margin:6px 0 0">Click a new test to see exactly what he got wrong.</p>
     ${window.KP?KP.buttons(mine):''}
     ${oldTable(sid)}
+    <div id="rp-changes"></div>
     <h3 class="rp-sec">What to practice</h3>
     <p style="margin:0">${nk.length?'Nikud mistakes: '+nk.map(([x,k])=>`<b>${esc(x)}</b> <bdi class="rp-he">${glyph(x)}</bdi> ×${k}`).join(', ')+'. ':''}${lt.length?'Letter mistakes: '+lt.map(([x,k])=>`<bdi class="rp-he">${esc(x)}</bdi> ×${k}`).join(', ')+'. ':''}${all.skips?`Skipped sounds: ${all.skips}. `:''}${missed.length?`Letters missed in the old system: <bdi class="rp-he">${esc(missed.join(', '))}</bdi>.`:''}${!nk.length&&!lt.length&&!all.skips&&!missed.length?'No mistakes recorded yet.':''}</p>
     <div class="no-print rp-wsbox">
@@ -197,10 +203,11 @@ function drawCard(sid){
       <div><b>${avg!=null?avg+'%':'—'}</b>average score</div>
       <div><b>${mine.length?fmtDate(mine[mine.length-1].created_at):'—'}</b>last new test</div></div>`;
   $('rp-card').hidden=false;$('rp-card').scrollIntoView({behavior:'smooth'});
+  if(window.KS)KS.changesFor(sid).then(h=>{if(student===sid&&$('rp-changes'))$('rp-changes').innerHTML=h;});
 }
 
 // ---- What parents get: approved results only ----
-const testPayload=t=>({v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,
+const testPayload=t=>({sp:window.KS?KS.color(t):null,spTxt:window.KS?KS.chips(t,{plain:true}):'',v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,
   steps:(t.practice||[]).filter(p=>p&&p.step)});
 function payload(sid,only){const s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id),ok=only?[only]:newOf(sid).filter(t=>t.status==='approved');
   const base={v:2,name:studentLabel(s),cls:c?.name||'',made:Date.now(),tests:ok.filter(t=>!t.na).slice(-10).reverse().map(testPayload)};if(only)return base;

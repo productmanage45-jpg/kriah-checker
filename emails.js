@@ -101,6 +101,7 @@ function resultHtml(it){const t=it.test,v=it.vars,k=it.klass;if(!t)return '';con
     if(later){const prev=it.prevRound;h+=`<div>Reading speed this round (פַּעַם ${'אבגד'[t.round-1]}): <b>${t.fluency||'–'}</b> correct sounds a minute${prev?.fluency?` · last round ${prev.fluency}${t.fluency?` (${t.fluency-prev.fluency>=0?'+':''}${t.fluency-prev.fluency})`:''}`:''}${k.fl?` · class average ${k.fl}`:''}</div>`;}
     else if(t.fluency)h+=`<div>Reading speed: <b>${t.fluency}</b> correct sounds a minute${k.fl?` · class average ${k.fl}`:''}${k.fl&&k.of?` · ${k.faster} of ${k.of} boys in his class read this darga more fluently`:''}</div>`;
     if(t.secs)h+=`<div>Reading time: <b>${mmss(t.secs)}</b>${k.secs?` · class average ${mmss(k.secs)}`:''}</div>`;}
+  if(!rules&&window.KS){const c=KS.chips(t);if(c)h+=`<div style="margin-top:4px">${c}</div>`;}
   const steps=[...new Set((t.practice||[]).filter(p=>p&&p.step).map(p=>p.step))];
   if(!rules&&!later&&it.color!=='green'&&steps.length)h+=`<div>To practice: booklet step${steps.length>1?'s':''} ${esc(steps.join(', '))}</div>`;
   if(rules){const miss=KV.rulesOf(t.marks).filter(x=>x.n<3);if(miss.length)h+=`<div>Rules to practice: <span dir="rtl">${miss.map(x=>esc(x.r.heb)).join(' · ')}</span></div>`;}
@@ -113,10 +114,11 @@ function emailHtml(it,note){
 <div style="font-size:13px;color:#555;margin-top:4px">${[v.class,v.melamed?'כיתת '+v.melamed:'',it.test?KV.title(it.test.test,it.test.round):v.darga,v.hdate].filter(x=>String(x||'').trim()).map(x=>`<span dir="rtl">${esc(x)}</span>`).join(' &nbsp;·&nbsp; ')}</div></div>`;
   if(S.intro)h+=`<p>${fill(S.intro,v)}</p>`;
   if(msgHtml)h+=`<p>${fill(msgHtml,v)}</p>`;
+  {const sp=window.KS&&it.test?KS.color(it.test):null,sn=sp==='yellow'?KS.SET.noteYellow:sp==='red'?KS.SET.noteRed:'';if(sn)h+=`<p>${fill(nl2br(sn),v)}</p>`;}
   if(note)h+=`<p>${nl2br(note)}</p>`;
   h+=resultHtml(it);
   h+=`<div style="margin:16px 0">${it.url?`<a href="${esc(it.url)}" style="display:inline-block;padding:10px 16px;background:#1f3864;color:#fff;border-radius:6px;text-decoration:none;font-size:15px">See his test and how he is doing</a>`:'<span style="color:#888;font-size:13px">[A button to his results page is added when the email is sent]</span>'}</div>`;
-  const prac=practiceFiles(it);
+  const prac=[...practiceFiles(it),...fluencyFiles(it)];
   if(prac.length)h+=`<div style="margin:6px 0 12px">${prac.map(([u,l])=>`<a href="${esc(new URL(u,location.href).href)}" style="display:inline-block;margin:0 8px 8px 0;padding:8px 14px;border:1px solid #1f3864;border-radius:6px;color:#1f3864;text-decoration:none;font-size:14px">📎 ${esc(l)}</a>`).join('')}</div>`;
   h+=progressHtml(it.progress);
   h+=attachHtml(t.attachments);
@@ -126,6 +128,9 @@ function emailHtml(it,note){
 function practiceFiles(it){const t=it.test;if(!t||it.color==='green'||(t.round||1)>1)return [];
   if(t.test==='rules')return KV.rulesOf(t.marks).map((x,i)=>({...x,i})).filter(x=>x.n<3).map(x=>[`practice/r${String(x.i+1).padStart(2,'0')}.pdf`,`Rule ${x.r.heb}`]);
   const b=KV.booklet({...t,color:it.color});return b?[[b.file,b.grand?`Practice ${b.name}`:'Practice pages']]:[];}
+// Red speed (Dec 20 spec): that darga's fluency sheets for home, fluency/home/dNN.pdf (dargas 2–13), when the package has them
+function fluencyFiles(it){const t=it.test;if(!t||!window.KS||KS.color(t)!=='red')return [];const n=+String(t.test).slice(1);
+  return n>=2&&KS.hasFluency(n)?[[`fluency/home/d${String(n).padStart(2,'0')}.pdf`,'Fluency practice']]:[];}
 const subjectFor=it=>(S.test_mode?'[TEST] ':'')+String(S.subject||'{darga} Results – {student}').replace(/\{(\w+)\}/g,(m,k)=>it.vars[k.toLowerCase()]??m);
 
 // ---- UI ----
@@ -283,7 +288,7 @@ function drawSend(){
 async function buildList(){
   if(!sendClasses.length){msg('Choose at least one class.');return;}
   msg('Loading results…');const r=await buildItems(sendLevel,sendClasses);if(!r)return;items=r;msg('');drawList();}
-async function buildItems(levelId,classIds){
+async function buildItems(levelId,classIds){if(window.KS)await KS.load();
   const level=byId(levelId),t=msgsFor(levelId),sendLevel=levelId,sendClasses=classIds;
   const kids=students.filter(s=>sendClasses.includes(s.class_id)),ids=kids.map(s=>s.id);
   let news,olds;try{[news,olds]=await Promise.all([KO.rows('tests_v2','*',ids),KO.rows('tests',KO.COLS||'*',ids)]);}catch{msg('Could not load the results.');return null;}
@@ -314,7 +319,7 @@ async function buildItems(levelId,classIds){
   return items;}
 // The parent page (share.html): approved results only, made when the email is sent or copied
 async function shareUrl(it){if(it.url)return it.url;const s=it.s,b=KO.boy(it.olds,it.approvedNews,s.class_id),ok=it.approvedNews;
-  const tp=t=>({v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,steps:(t.practice||[]).filter(p=>p&&p.step)});
+  const tp=t=>({sp:window.KS?KS.color(t):null,spTxt:window.KS?KS.chips(t,{plain:true}):'',v2:1,date:t.created_at,test:t.test,round:t.round||1,marks:t.marks||{},edits:t.edits||null,pct:t.pct,color:t.color,correct:t.correct,total:t.total,rules_known:t.rules_known,fluency:t.fluency,secs:t.secs,steps:(t.practice||[]).filter(p=>p&&p.step)});
   const MEANS={green:'Mastered',yellow:'Passing',red:'Not yet'};
   const payload={v:2,name:studentLabel(s),cls:it.c?.name||'',made:Date.now(),tests:ok.filter(t=>!t.na).slice(-10).reverse().map(tp),classFluency:it.vars.classfluency||null,myFluency:it.test?.fluency||null,classOn:it.test?KV.title(it.test.test,it.test.round):null,
     holding:b.hold>13?'All 13 dargas passed':KV.title('d'+b.hold),passed:b.passed.size,total:13,
@@ -382,7 +387,7 @@ async function mime(it,me,note){const to=S.test_mode?S.test_recipient:it.liveTo,
   // Attachment 1 (spec): the one-page results PDF, made from the saved marks
   if(it.test&&window.KR){let data;try{data=await KR.pdf(it);}catch(err){throw new Error('Could not make the results PDF: '+(err?.message||err));}
     files.push({name:`Results - ${String(it.vars.student||'').replace(/[^\w\u0590-\u05FF .'-]+/g,'').trim()||'Kriah'}.pdf`,data});}
-  for(const[u,label]of practiceFiles(it)){const r=await fetch(u);if(!r.ok)throw new Error('Could not load '+u);
+  for(const[u,label]of[...practiceFiles(it),...fluencyFiles(it)]){const r=await fetch(u);if(!r.ok)throw new Error('Could not load '+u);
     files.push({name:`${label.replace(/[^\w\u0590-\u05FF ]+/g,'').trim()||'Practice'} - ${u.split('/').pop()}`,data:bytesB64(new Uint8Array(await r.arrayBuffer()))});}
   const lines=[`To: ${to}`];if(cc)lines.push(`Cc: ${cc}`);if(S.reply_to)lines.push(`Reply-To: ${S.reply_to}`);
   lines.push(`From: ${S.sender_name?`${hdr(S.sender_name)} <${me}>`:me}`,`Subject: ${hdr(subjectFor(it))}`,'MIME-Version: 1.0');
@@ -433,5 +438,13 @@ async function sendFor(rows){if(!window.IS_ADMIN||!rows?.length)return;
     return;}
   loadGis();await new Promise(r=>setTimeout(r,window.google?.accounts?0:1500));
   if(why)msg(why.trim());await sendList(ready,'',null);}
-window.KEM={sendFor,hebDate,_t:{mime,emailHtml,buildItems,sendList}};   // _t: for testing on localhost
+// A plain email from the signed-in admin (used for Rabbi Laufer's flags). Test mode sends to the test address.
+async function sendSimple(to,subject,html){if(!S&&!await loadSettings())return{ok:false,err:'email tables missing'};
+  if(!GOOGLE_CLIENT_ID)return{ok:false,err:'Gmail sending is not set up'};
+  const dest=S.test_mode?S.test_recipient:to;if(!dest)return{ok:false,err:'no address'};
+  loadGis();await new Promise(r=>setTimeout(r,window.google?.accounts?0:1500));try{await getToken();}catch(err){return{ok:false,err:err.message};}
+  const me=await whoAmI(),lines=[`To: ${dest}`,`From: ${S.sender_name?`${hdr(S.sender_name)} <${me}>`:me}`,`Subject: ${hdr((S.test_mode?'[TEST] ':'')+subject)}`,'MIME-Version: 1.0','Content-Type: text/html; charset="UTF-8"','Content-Transfer-Encoding: base64',''
+    ,wrap76(utf8b64(`<!doctype html><html><body>${S.test_mode?`<p style="background:#fff4ce;padding:6px 10px"><b>TEST EMAIL.</b> In live mode this goes to: ${esc(to)}</p>`:''}${html}</body></html>`))];
+  const err=await gmailSend(utf8b64(lines.join('\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''));return err?{ok:false,err}:{ok:true,to:(S.test_mode?'TEST: ':'')+dest};}
+window.KEM={sendFor,sendSimple,hebDate,_t:{mime,emailHtml,buildItems,sendList}};   // _t: for testing on localhost
 })();
