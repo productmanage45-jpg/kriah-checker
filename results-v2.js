@@ -45,7 +45,7 @@ async function drawHold(){const req=++holdReq,cid=$('rv-class').value,T=$('rv-ho
 let rows=[];
 async function draw(){if(window.KS)await KS.load();let q=sb.from('tests_v2').select('*').order('created_at',{ascending:false}).limit(500);
   if($('rv-class').value)q=q.eq('class_id',$('rv-class').value);if($('rv-show').value==='pending')q=q.eq('status','pending');else if($('rv-show').value==='training')q=q.eq('status','training');
-  const r=await q;window.__rvName=id=>{const s=students.find(x=>x.id===id);return s?studentLabel(s):'?';};if(r.error){$('rv-table').innerHTML='<tr><td>The new results table is not set up yet (run sql/tests-v2.sql).</td></tr>';return;}
+  const r=await q;window.__rvName=id=>{if(!id)return '★ Training';const s=students.find(x=>x.id===id);return s?studentLabel(s):'?';};if(r.error){$('rv-table').innerHTML='<tr><td>The new results table is not set up yet (run sql/tests-v2.sql).</td></tr>';return;}
   rows=r.data;const name=id=>{if(!id)return '★ Training';const s=students.find(x=>x.id===id);return s?studentLabel(s):'?';};
   $('rv-table').innerHTML='<tr><th>Date</th><th>Boy</th><th>Test</th><th>Score</th><th>Fluency</th><th>Status</th><th></th></tr>'+(rows.length?rows.map(t=>`<tr>
     <td>${new Date(t.created_at).toLocaleDateString()}</td><td><b>${e(name(t.student_id))}</b></td><td class="he">${e(testName(t.test,t.round))}</td>
