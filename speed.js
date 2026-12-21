@@ -8,7 +8,7 @@
 (function(){
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const HEB=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג'];
-let SET={green:80,yellow:60,accRun:3,speedRun:3,noteYellow:'',noteRed:''},TGT={},STAFF=[],ready=false,loadedAt=0,FLU={};
+let SET={green:80,yellow:60,accRun:3,speedRun:3,noteGreen:'',noteYellow:'',noteRed:''},TGT={},STAFF=[],ready=false,loadedAt=0,FLU={};
 const DB=()=>typeof sb!=='undefined'&&sb?sb:null;
 const key=(test,round)=>`${test}|${round||1}`;
 const when=t=>t.approved_at||t.created_at||'';
@@ -139,6 +139,7 @@ async function drawWatch(){await load(true);const db=DB();const ids=students.map
   W.boys=students.map(s=>{const L=lists(nb[s.id]||[]),b=KO.boy(ob[s.id],nb[s.id],s.class_id);return{s,c:classes.find(c=>c.id===s.class_id),L,hold:b.hold,flag:{accuracy:fl[s.id+'|accuracy'],fluency:fl[s.id+'|fluency']}};});
   drawLists();drawSettings();}
 function drawLists(){const cf=$('kw-class').value,sf=$('kw-staff').value,canEdit=['admin','resource'].includes(KS.ROLE),me=KS.ROLE;
+  $('kw-acc').closest('.card').hidden=me==='fluency';
   for(const[list,tid,cnt]of[['accuracy','kw-acc','kw-na'],['fluency','kw-flu','kw-nf']]){
     const on=W.boys.filter(x=>x.L[list].on&&(!cf||x.s.class_id===cf)&&(!sf||W.notes[x.s.id+'|'+list]?.staff_email===sf)).sort((a,b)=>when(b.L[list].t)<when(a.L[list].t)?-1:1);
     $(cnt).textContent=`(${on.length})`;
@@ -146,13 +147,17 @@ function drawLists(){const cf=$('kw-class').value,sf=$('kw-staff').value,canEdit
       const edit=canEdit||(list==='fluency'&&me==='fluency');
       return `<tr><td><b class="he">${e(studentLabel(x.s))}</b><br><span class="muted">${e(x.c?.name||'')}${x.c?.melamed?` · <bdi>${e(x.c.melamed)}</bdi>`:''}</span></td>
         <td class="he">${x.hold>13?'סיים':HEB[x.hold]}</td><td>${e(x.L[list].reason)}${x.flag[list]?.emailed_at?'<br><span class="muted" style="font-size:.8rem">emailed ✓</span>':''}</td>
-        <td><span class="he">${e(KV.title(t.test,t.round))}</span><br>${chips(t)}<br><span class="muted">${new Date(when(t)).toLocaleDateString()}</span></td>
+        <td><span class="he">${e(KV.title(t.test,t.round))}</span><br>${chips(t)}<br><span class="muted">${new Date(when(t)).toLocaleDateString()}</span>${list==='fluency'&&+t.test.slice(1)>=2?`<br><a href="fluency/staff/d${String(+t.test.slice(1)).padStart(2,'0')}.pdf" target="_blank" rel="noopener">Staff sheets</a> · <a href="fluency/home/d${String(+t.test.slice(1)).padStart(2,'0')}.pdf" target="_blank" rel="noopener">Home sheets</a>`:''}</td>
         <td>${list==='fluency'&&canEdit?`<select data-kstaff="${k}" style="font-size:.85rem"><option value="">—</option>${STAFF.filter(s=>s.role==='fluency').map(s=>`<option value="${e(s.email)}"${n.staff_email===s.email?' selected':''}>${e(s.name||s.email)}</option>`).join('')}</select><br>`:n.staff_email?e(staffName(n.staff_email))+'<br>':''}
           <label style="display:flex;gap:5px;align-items:center;font-size:.85rem"><input type="checkbox" data-kwork="${k}" ${n.working?'checked':''} ${edit?'':'disabled'} style="width:18px;height:18px;min-height:0"> working with him</label></td>
         <td>${edit?`<textarea data-knote="${k}" placeholder="Note">${e(n.note||'')}</textarea>`:e(n.note||'')}</td></tr>`;}).join(''):`<tr><td colspan="6" class="muted">No boys on this list${cf?' in this class':''}.</td></tr>`);}}
 async function saveNote(k,patch){const[student_id,list]=k.split('|');const cur=W.notes[k]||{};const{data:u}=await sb.auth.getUser();
   const row={student_id,list,note:cur.note??null,working:!!cur.working,staff_email:cur.staff_email??null,...patch,updated_by:u.user?.email,updated_at:new Date().toISOString()};
-  const r=await sb.from('watch_notes').upsert(row);if(r.error){msg('Could not save.');return;}W.notes[k]=row;msg('Saved ✓');}
+  const r=await sb.from('watch_notes').upsert(row);if(r.error){msg('Could not save.');return;}W.notes[k]=row;msg('Saved ✓');
+  if(patch.staff_email&&patch.staff_email!==cur.staff_email&&window.KEM?.sendSimple){const x=W.boys.find(b=>b.s.id===student_id),t=x?.L.fluency.t;
+    if(x&&t){const n=+t.test.slice(1),sheets=n>=2?`<p><a href="${e(new URL(`fluency/staff/d${String(n).padStart(2,'0')}.pdf`,location.href).href)}">His fluency staff sheets</a></p>`:'';
+      const res=await KEM.sendSimple(patch.staff_email,`Kriah: ${x.s.name} is yours for fluency`,`<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6"><p><b>${e(studentLabel(x.s))}</b> (${e(x.s.name)}) was given to you for fluency.</p><p>Class: ${e(x.c?.name||'')}${x.c?.melamed?` · Melamed: <span dir="rtl">${e(x.c.melamed)}</span>`:''}<br>Test: <span dir="rtl">${e(KV.title(t.test,t.round))}</span><br>${chips(t,{plain:true})}${target(t)?` · target ${target(t)}/min`:''}<br>Why: ${e(x.L.fluency.reason)}</p>${sheets}<p><a href="${e(new URL('school.html#watch',location.href).href)}">Open Boys to watch</a></p></div>`);
+      msg(res?.ok?`Saved ✓ ${staffName(patch.staff_email)} was emailed.`:`Saved ✓ (email not sent: ${res?.err||'?'})`);}}}
 $('v-watch').addEventListener('change',ev=>{const d=ev.target.dataset;
   if(d.kwork)saveNote(d.kwork,{working:ev.target.checked});if(d.knote!=null)saveNote(d.knote,{note:ev.target.value.trim()||null});if(d.kstaff!=null)saveNote(d.kstaff,{staff_email:ev.target.value||null});
   if(ev.target.id==='kw-class'||ev.target.id==='kw-staff')drawLists();});
@@ -162,9 +167,8 @@ function drawSettings(){const box=$('kw-settings');box.hidden=!window.IS_ADMIN;i
   const rows=[];for(let n=1;n<=13;n++)for(const r of(n===13?[1,2,3,4]:[1]))rows.push(['d'+n,r]);
   box.innerHTML=`<h2 style="margin-top:0;font-size:1.1rem">Speed settings (admins)</h2>
    <div class="row" style="align-items:flex-end;gap:10px 18px">${[['green','Green at % of target'],['yellow','Yellow at % of target'],['accRun','Accuracy yellows in a row'],['speedRun','Speed yellows in a row']].map(([k,l])=>`<div><label class="f">${l}</label><input type="number" data-kset="${k}" value="${e(SET[k])}" style="width:7em"></div>`).join('')}</div>
-   <div class="row" style="gap:12px;margin-top:10px"><div style="flex:1;min-width:260px"><label class="f">Speed note for parents: yellow</label><textarea data-kset="noteYellow" style="width:100%;min-height:70px">${e(SET.noteYellow)}</textarea></div>
-     <div style="flex:1;min-width:260px"><label class="f">Speed note for parents: red</label><textarea data-kset="noteRed" style="width:100%;min-height:70px">${e(SET.noteRed)}</textarea></div></div>
-   <p class="muted" style="margin:4px 0 0;font-size:.85rem">The note is added under the accuracy message when his speed is yellow or red. Rabbi Greenfeld will send the wording.</p>
+   <div class="row" style="gap:12px;margin-top:10px">${[['noteGreen','green · Fluent'],['noteYellow','yellow · Approaching Benchmark'],['noteRed','red · Needs Support']].map(([k,l])=>`<div style="flex:1;min-width:220px"><label class="f">Speed message: ${l}</label><textarea data-kset="${k}" style="width:100%;min-height:80px">${e(SET[k]||'')}</textarea></div>`).join('')}</div>
+   <p class="muted" style="margin:4px 0 0;font-size:.85rem">The same for every darga. The right one goes under the accuracy message, after the line "Fluency: {fluency} sounds per minute — Benchmark: …". Left out when accuracy is red. Placeholders like {first} and {fluency} work. Rabbi Greenfeld will send the wording.</p>
    <button class="btn primary" id="kw-saveset" type="button" style="margin-top:8px">Save settings</button>
    <h3 style="margin:18px 0 6px;font-size:1rem">Target speed per test</h3><p class="muted" style="margin:0 0 6px;font-size:.85rem">Set automatically from the first 20 approved results on each test (median), then fixed for the year. Change one by typing a number. "Work out again" (end of year) recalculates every automatic target from this year's results.</p>
    <div class="scroll"><table><tr><th>Test</th><th>Target</th><th>From</th><th></th></tr>${rows.map(([t,r])=>{const x=TGT[key(t,r)];return `<tr><td class="he">${e(KV.title(t,r))}</td><td><input type="number" data-ktgt="${t}|${r}" value="${x?x.target:''}" placeholder="not set" style="width:6em"></td><td class="muted">${x?x.source==='admin'?`set by ${e(x.updated_by||'admin')}`:`first ${x.n||20} results`:'waiting for 20 approved results'}</td><td></td></tr>`;}).join('')}</table></div>

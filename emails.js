@@ -114,7 +114,10 @@ function emailHtml(it,note){
 <div style="font-size:13px;color:#555;margin-top:4px">${[v.class,v.melamed?'כיתת '+v.melamed:'',it.test?KV.title(it.test.test,it.test.round):v.darga,v.hdate].filter(x=>String(x||'').trim()).map(x=>`<span dir="rtl">${esc(x)}</span>`).join(' &nbsp;·&nbsp; ')}</div></div>`;
   if(S.intro)h+=`<p>${fill(S.intro,v)}</p>`;
   if(msgHtml)h+=`<p>${fill(msgHtml,v)}</p>`;
-  {const sp=window.KS&&it.test?KS.color(it.test):null,sn=sp==='yellow'?KS.SET.noteYellow:sp==='red'?KS.SET.noteRed:'';if(sn)h+=`<p>${fill(nl2br(sn),v)}</p>`;}
+  // Speed message (Dec 21 spec): the same for every darga, under the accuracy message; left out when accuracy is red
+  {const t0=it.test,sp=window.KS&&t0&&!t0.na?KS.color(t0):null;
+   if(sp&&sp!=='none'&&it.color!=='red'){const bm={green:'Fluent',yellow:'Approaching Benchmark',red:'Needs Support'}[sp],sn=KS.SET[{green:'noteGreen',yellow:'noteYellow',red:'noteRed'}[sp]]||'';
+     h+=`<p><b>Fluency: ${t0.fluency} sounds per minute — Benchmark: ${bm}</b>${sn?'<br>'+fill(nl2br(sn),v):''}</p>`;}}
   if(note)h+=`<p>${nl2br(note)}</p>`;
   h+=resultHtml(it);
   h+=`<div style="margin:16px 0">${it.url?`<a href="${esc(it.url)}" style="display:inline-block;padding:10px 16px;background:#1f3864;color:#fff;border-radius:6px;text-decoration:none;font-size:15px">See his test and how he is doing</a>`:'<span style="color:#888;font-size:13px">[A button to his results page is added when the email is sent]</span>'}</div>`;
@@ -129,7 +132,7 @@ function practiceFiles(it){const t=it.test;if(!t||it.color==='green'||(t.round||
   if(t.test==='rules')return KV.rulesOf(t.marks).map((x,i)=>({...x,i})).filter(x=>x.n<3).map(x=>[`practice/r${String(x.i+1).padStart(2,'0')}.pdf`,`Rule ${x.r.heb}`]);
   const b=KV.booklet({...t,color:it.color});return b?[[b.file,b.grand?`Practice ${b.name}`:'Practice pages']]:[];}
 // Red speed (Dec 20 spec): that darga's fluency sheets for home, fluency/home/dNN.pdf (dargas 2–13), when the package has them
-function fluencyFiles(it){const t=it.test;if(!t||!window.KS||KS.color(t)!=='red')return [];const n=+String(t.test).slice(1);
+function fluencyFiles(it){const t=it.test;if(!t||!window.KS||it.color==='red'||KS.color(t)!=='red')return [];const n=+String(t.test).slice(1);
   return n>=2&&KS.hasFluency(n)?[[`fluency/home/d${String(n).padStart(2,'0')}.pdf`,'Fluency practice']]:[];}
 const subjectFor=it=>(S.test_mode?'[TEST] ':'')+String(S.subject||'{darga} Results – {student}').replace(/\{(\w+)\}/g,(m,k)=>it.vars[k.toLowerCase()]??m);
 

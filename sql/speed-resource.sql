@@ -58,3 +58,19 @@ drop policy if exists "flags: read" on watch_flags; create policy "flags: read" 
 drop policy if exists "flags: admin" on watch_flags; create policy "flags: admin" on watch_flags for all to authenticated using (public.is_admin()) with check (public.is_admin());
 drop policy if exists "changes: read" on score_changes; create policy "changes: read" on score_changes for select to authenticated using (public.can_class(class_id));
 drop policy if exists "changes: add" on score_changes; create policy "changes: add" on score_changes for insert to authenticated with check (public.can_class(class_id));
+
+-- Fluency staff (Dec 21): each sees only the boys Rabbi Laufer gave him (watch_notes, list 'fluency').
+-- These policies only ADD access; the existing class rules are untouched.
+create or replace function public.is_my_fluency_boy(sid uuid) returns boolean language sql stable security definer set search_path = public
+  as $$ select exists (select 1 from watch_notes w where w.student_id = sid and w.list = 'fluency' and lower(w.staff_email) = lower(auth.jwt() ->> 'email')) $$;
+grant execute on function public.is_my_fluency_boy(uuid) to authenticated;
+drop policy if exists "fluency staff: my boys" on students;
+create policy "fluency staff: my boys" on students for select to authenticated using (public.is_my_fluency_boy(id));
+drop policy if exists "fluency staff: their classes" on classes;
+create policy "fluency staff: their classes" on classes for select to authenticated using (exists (select 1 from students s where s.class_id = classes.id and public.is_my_fluency_boy(s.id)));
+drop policy if exists "fluency staff: read results" on tests_v2;
+create policy "fluency staff: read results" on tests_v2 for select to authenticated using (public.is_my_fluency_boy(student_id));
+drop policy if exists "fluency staff: retest" on tests_v2;
+create policy "fluency staff: retest" on tests_v2 for insert to authenticated with check (public.is_my_fluency_boy(student_id) and status = 'pending');
+drop policy if exists "fluency staff: old marks" on tests;
+create policy "fluency staff: old marks" on tests for select to authenticated using (public.is_my_fluency_boy(student_id));

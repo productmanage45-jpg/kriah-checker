@@ -107,7 +107,7 @@ function cell(m){if(!m)return '';
   if(m.isNew){const t=m.t,tip=esc(`${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`);
     if(window.KS)return `<span style="display:block" title="${tip}">${KS.box(t,m.pct+'%','rp-'+CLS[m.color])}</span>`;return `<span class="rp-cell rp-${CLS[m.color]}" title="${esc(`${fmtDate(t.created_at)} · ${t.correct}/${t.total} sounds${t.status==='approved'?'':' · waiting for approval'}`)}">${m.pct}%${t.fluency?`<small>${t.fluency}/min</small>`:''}</span>`;}
   if(!m.res)return `<span class="rp-cell rp-a rp-old" title="${m.also?'Passed old ז, so he counts as past ה too':'Counted as passed in the old system'}">✓</span>`;
-  return `<span class="rp-cell rp-${CLS[m.color]} rp-old" title="${esc(`Old darga ${m.old} · ${fmtDate(m.t.created_at)}`)}">${m.res.correct}/${m.res.total}${m.res.fluency!=null?`<small>${Math.round(m.res.fluency)}/min</small>`:''}</span>`;}
+  return `<span class="rp-cell rp-${CLS[m.color]} rp-old" title="${esc(`Old darga ${m.old} · ${fmtDate(m.t.created_at)}`)}">${m.res.correct}/${m.res.total}</span>`;}
 function drawOverview(){
   const kids=cls==='*'?classes.flatMap(c=>students.filter(s=>s.class_id===c.id)):students.filter(s=>s.class_id===cls);
   if($('rp-ksctl')&&window.KS)$('rp-ksctl').innerHTML=KS.gridControls();let lastCls=null;
