@@ -142,7 +142,9 @@ const legend=(hasNikud,big)=>`<div style="display:flex;gap:18px;align-items:cent
   <span style="display:inline-flex;align-items:center;gap:6px"><span class="he" style="font-size:${big?24:22}px;line-height:1;padding:0 6px;border-radius:6px;background:linear-gradient(to bottom,rgba(249,115,22,.35) 0 50%,transparent 50%);color:#c2410c">בֶ</span><span class="he" style="font-size:${big?16:15}px;color:#374151">אוֹת</span></span>
   ${hasNikud?`<span style="display:inline-flex;align-items:center;gap:6px"><span class="he" style="font-size:${big?24:22}px;line-height:1;padding:0 6px;border-radius:6px;background:linear-gradient(to bottom,transparent 0 50%,rgba(59,130,246,.32) 50%)">בֶ</span><span class="he" style="font-size:${big?16:15}px;color:#374151">נְקוּדָה</span></span>`:''}
   <span style="display:inline-flex;align-items:center;gap:6px"><span class="he" style="font-size:${big?24:22}px;line-height:1;padding:0 6px;border-radius:6px;background:#e5e7eb;opacity:.55;outline:1.5px dashed #6b7280">בֶ</span><span class="he" style="font-size:${big?16:15}px;color:#374151">דִלוּג</span><span class="en" style="font-size:12px;font-weight:700;color:#6b7280;border:1.5px solid #9ca3af;border-radius:6px;padding:0 5px;direction:ltr">×2</span></span></div>`;
-const who=()=>{const o=$('t-student').selectedOptions[0];return o&&o.value&&o.value!=='training'?o.text:'';};
+// Training (no student): recorded for the AI only, never a boy's mark (status 'training', never approved or emailed)
+const isTraining=()=>$('t-student').value==='training';
+const who=()=>{const o=$('t-student').selectedOptions[0];return o&&o.value?(o.value==='training'?'אימון (Training)':o.text):'';};
 function head(dargaHe,name){return `<div style="display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:10px 16px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
   <img src="${LOGO}" alt="Oholei Torah Pre-1A" style="width:58px;height:54px;object-fit:contain">
   <div style="flex:1;display:flex;flex-direction:column"><span class="he" style="font-size:15px;color:#6b7280">${e(dargaHe)}</span><span class="he" style="font-size:28px;color:#1e3a5f;line-height:1.2">${e(name)}</span></div>
@@ -277,19 +279,19 @@ async function refreshHold(){if(!sb||!A)return;const sid=$('t-student').value,se
     S.holdErr=!!(r.error||o.error);
     const b=KO.boy(o.data,r.data,$('t-class').value);b.passed.forEach(n=>S.passed.add('d'+n));
     S.oldPassed=new Set([...b.old.passed].filter(n=>!b.now.passed.has(n)));S.skipped=new Set(b.skipped);S.holdN=Math.min(13,b.hold);}
-  [...sel.options].forEach(o=>{const n=/^d(\d+)$/.exec(o.value);const lock=n&&+n[1]>S.holdN&&!window.IS_ADMIN;o.disabled=lock;
+  [...sel.options].forEach(o=>{const n=/^d(\d+)$/.exec(o.value);const lock=n&&+n[1]>S.holdN&&!window.IS_ADMIN&&sid!=='training';o.disabled=lock;
     o.textContent=(lock?'🔒 ':'')+o.dataset.label+(n&&S.passed.has(o.value)?(S.skipped.has(+n[1])?' ✓ (class skips it)':S.oldPassed.has(+n[1])?' ✓ (old mark)':' ✓'):'');});
   if(sel.selectedOptions[0]?.disabled||sel.dataset.auto!=='0'){sel.value='d'+S.holdN;}
   pick();}
 function pick(){const v=$('ka-test').value;S.test=v;S.round=+$('ka-round').value||1;$('ka-round-box').hidden=true;
   ACT.reset();const sid=$('t-student').value;
-  $('ka-info').textContent=!sid||sid==='training'?'Pick a boy to start.':isRules()?'13 rules, 3 items each. Only the underlined part of each word can be marked.':
+  $('ka-info').textContent=!sid?'Pick a boy to start.':sid==='training'?'Training only: the test is recorded for the AI. It is not a boy\'s mark and never goes to parents. Any darga can be picked.':isRules()?'13 rules, 3 items each. Only the underlined part of each word can be marked.':
     S.holdErr?'Could not load his earlier marks, so this may not be the darga he is holding. Check the internet connection and pick him again.':
     S.passed.has('d13')&&S.holdN===13?'He passed all 13 dargas.':
     `He is holding on darga ${HEB[S.holdN]}.${S.oldPassed.size?` Passed in the old system: ${[...S.oldPassed].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${S.skipped.size?` His class skips: ${[...S.skipped].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${+v.slice(1)>S.holdN?' (Admin: testing ahead.)':''} Green or yellow passes; red keeps it locked.`;
   loadClass();}
-async function save(){if(S.saved||!who())return;const sid=$('t-student').value,cid=$('t-class').value;const{data:u}=await sb.auth.getUser();
-  let row={student_id:sid,class_id:cid,teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:S.marks,secs:Math.round(secs())};
+async function save(){if(S.saved||!who())return;const tr=isTraining(),sid=tr?null:$('t-student').value,cid=tr?null:$('t-class').value;const{data:u}=await sb.auth.getUser();
+  let row={student_id:sid,class_id:cid,...(tr?{status:'training'}:{}),teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:S.marks,secs:Math.round(secs())};
   if(isRules()){const RS_=rulesScore();Object.assign(row,{rules_known:RS_.known,total:13,correct:RS_.known,pct:Math.round(100*RS_.known/13),color:RS_.known===13?'green':'red',
       practice:RS_.per.map((p,i)=>p.n<3?A.rules.rules[i].heb:null).filter(Boolean)});}
   else{const R=score();Object.assign(row,{correct:R.ok,total:R.tot,items_ok:R.itemsOk,pct:R.pct,color:R.color,fluency:R.fl||null,letter_pct:R.lPct,nikud_pct:R.nPct,skips:R.skips,practice:R.practice});}
@@ -300,7 +302,7 @@ async function save(){if(S.saved||!who())return;const sid=$('t-student').value,c
   if(!isRules()){const ed=window.KE?KE.forTest(S.test):{};if(Object.keys(ed).length)row.edits=ed;}
   const r=await sb.from('tests_v2').insert(row);
   if(r.error){console.error(r.error);msg(/tests_v2/.test(r.error.message||'')?'The new results table is not set up yet (run sql/tests-v2.sql).':'Could not save. Check the internet connection and try again.');return;}
-  S.saved=true;const done=who();nextStudent();msg(`Saved ✓ ${done}. It waits for approval before anything goes to parents. Now: ${who()||'end of class'}.`);}
+  S.saved=true;if(tr){msg('Saved ✓ training recording (for the AI only).');return;}const done=who();nextStudent();msg(`Saved ✓ ${done}. It waits for approval before anything goes to parents. Now: ${who()||'end of class'}.`);}
 // NA: "not tested / could not be tested" (the old sheet's NA). Saves a result with no marks; it never passes the darga and waits for approval like any result.
 async function saveNA(){const sid=$('t-student').value,cid=$('t-class').value;if(!who()||!sid||sid==='training'){msg('Pick a boy first.');return;}
   if(touched()&&!S.saved&&!confirm('This test has marks that are not saved. Mark him NA instead and lose them?'))return;
@@ -311,7 +313,7 @@ async function saveNA(){const sid=$('t-student').value,cid=$('t-class').value;if
   const done=who();S.saved=true;nextStudent();msg(`Saved NA ✓ ${done}. Now: ${who()||'end of class'}.`);}
 $('ka-na').onclick=saveNA;
 async function refreshHoldQuiet(){const sel=$('ka-test');sel.dataset.auto='0';await refreshHold();}
-function nextStudent(){const el=$('t-student');if(el.selectedIndex<el.options.length-1)el.selectedIndex++;$('ka-test').dataset.auto='1';refreshHold();}
+function nextStudent(){const el=$('t-student');if(el.value!=='training'&&el.selectedIndex<el.options.length-1)el.selectedIndex++;$('ka-test').dataset.auto='1';refreshHold();}
 $('ka-next').onclick=()=>{if(touched()&&!S.saved){$('ka-ask-who').textContent=`${who()||'This student'}: this test is not saved yet.`;ask.showModal();return;}nextStudent();msg('');};
 $('ka-a-back').onclick=()=>ask.close();
 $('ka-a-skip').onclick=()=>{ask.close();nextStudent();msg('Test not saved.');};

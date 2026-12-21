@@ -33,3 +33,10 @@ create policy "v2: remove" on tests_v2 for delete to authenticated using (public
 -- (the existing "recordings: read" rule lets teachers play only files listed in the old tests table).
 alter table tests_v2 add column if not exists audio_path text;
 alter table tests_v2 add column if not exists audio_type text;
+
+-- Training tests (Dec 21): "★ Training only (no student)" saves with no boy and no class, status 'training'.
+-- They are recordings for the AI only: never approved, never on a grid, never emailed. Admins see them in Results.
+drop policy if exists "v2: training add" on tests_v2;
+create policy "v2: training add" on tests_v2 for insert to authenticated with check (student_id is null and class_id is null and status = 'training');
+drop policy if exists "v2: training read" on tests_v2;
+create policy "v2: training read" on tests_v2 for select to authenticated using (status = 'training' and (public.is_admin() or teacher_email = auth.jwt() ->> 'email'));

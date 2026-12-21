@@ -10,7 +10,7 @@ document.querySelector('#nav [data-view=review]').before(btn);
 const sec=document.createElement('section');sec.id='v-results2';sec.hidden=true;
 sec.innerHTML=`<div class="card"><div class="row">
    <div><label class="f" for="rv-class">Class</label><select id="rv-class"></select></div>
-   <div><label class="f" for="rv-show">Show</label><select id="rv-show"><option value="pending">Waiting for approval</option><option value="all">All results</option></select></div>
+   <div><label class="f" for="rv-show">Show</label><select id="rv-show"><option value="pending">Waiting for approval</option><option value="all">All results</option><option value="training">Training recordings (AI only)</option></select></div>
    <button class="btn primary" id="rv-approve-all" type="button">Approve all shown</button></div>
    <audio id="rv-audio" controls hidden style="width:min(100%,440px);margin-top:10px"></audio><p class="muted" style="margin:8px 0 0">New-system results. An admin approves a result before its parent email goes out. After you approve, the app offers to send those parent emails (in test mode they go only to the test recipient).</p></div>
   <div class="card scroll"><table id="rv-table"></table></div>
@@ -44,21 +44,21 @@ async function drawHold(){const req=++holdReq,cid=$('rv-class').value,T=$('rv-ho
   $('rv-counts').innerHTML=Object.keys(count).map(Number).sort((a,b)=>a-b).map(k=>`<b>${k>13?'סיים':'דרגא '+HEB[k]}</b>: ${count[k]}`).join(' · ');}
 let rows=[];
 async function draw(){if(window.KS)await KS.load();let q=sb.from('tests_v2').select('*').order('created_at',{ascending:false}).limit(500);
-  if($('rv-class').value)q=q.eq('class_id',$('rv-class').value);if($('rv-show').value==='pending')q=q.eq('status','pending');
+  if($('rv-class').value)q=q.eq('class_id',$('rv-class').value);if($('rv-show').value==='pending')q=q.eq('status','pending');else if($('rv-show').value==='training')q=q.eq('status','training');
   const r=await q;window.__rvName=id=>{const s=students.find(x=>x.id===id);return s?studentLabel(s):'?';};if(r.error){$('rv-table').innerHTML='<tr><td>The new results table is not set up yet (run sql/tests-v2.sql).</td></tr>';return;}
-  rows=r.data;const name=id=>{const s=students.find(x=>x.id===id);return s?studentLabel(s):'?';};
+  rows=r.data;const name=id=>{if(!id)return '★ Training';const s=students.find(x=>x.id===id);return s?studentLabel(s):'?';};
   $('rv-table').innerHTML='<tr><th>Date</th><th>Boy</th><th>Test</th><th>Score</th><th>Fluency</th><th>Status</th><th></th></tr>'+(rows.length?rows.map(t=>`<tr>
     <td>${new Date(t.created_at).toLocaleDateString()}</td><td><b>${e(name(t.student_id))}</b></td><td class="he">${e(testName(t.test,t.round))}</td>
     <td><span style="display:inline-block;width:12px;height:12px;border-radius:6px;background:${DOT[t.color]||'#9ca3af'};margin-right:6px"></span>${t.na?'<b>NA</b> <span class="muted">(not tested)</span>':t.test==='rules'?`${t.rules_known}/13 rules`:`${t.pct}% <span class="muted">(${t.correct}/${t.total})</span>`}</td>
-    <td>${window.KS?KS.speedChip(t):t.fluency?t.fluency+'/min':'–'}${window.IS_ADMIN&&t.audio_path?` <button class="btn" style="padding:3px 10px;font-size:.85rem" data-play="${t.id}" type="button">▶ Listen</button>`:''}</td><td>${t.status==='approved'?'Approved ✓':'Waiting'}${t.emailed_at?`<br><span class="muted" style="font-size:.85rem" title="${e(t.emailed_to||'')}">${/^TEST/.test(t.emailed_to||'')?'Test email':'Emailed'} ${new Date(t.emailed_at).toLocaleDateString()}</span>`:''}</td>
-    <td>${window.IS_ADMIN&&t.status!=='approved'?`<button class="btn" style="padding:3px 10px;font-size:.85rem" data-ok="${t.id}" type="button">Approve</button> `:''}${window.IS_ADMIN||t.status!=='approved'?`<button class="btn no" style="padding:3px 10px;font-size:.85rem" data-del="${t.id}" type="button">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="7" class="muted">Nothing here.</td></tr>');}
+    <td>${window.KS?KS.speedChip(t):t.fluency?t.fluency+'/min':'–'}${window.IS_ADMIN&&t.audio_path?` <button class="btn" style="padding:3px 10px;font-size:.85rem" data-play="${t.id}" type="button">▶ Listen</button>`:''}</td><td>${t.status==='approved'?'Approved ✓':t.status==='training'?'Training (AI only)':'Waiting'}${t.emailed_at?`<br><span class="muted" style="font-size:.85rem" title="${e(t.emailed_to||'')}">${/^TEST/.test(t.emailed_to||'')?'Test email':'Emailed'} ${new Date(t.emailed_at).toLocaleDateString()}</span>`:''}</td>
+    <td>${window.IS_ADMIN&&t.status==='pending'?`<button class="btn" style="padding:3px 10px;font-size:.85rem" data-ok="${t.id}" type="button">Approve</button> `:''}${window.IS_ADMIN||t.status!=='approved'?`<button class="btn no" style="padding:3px 10px;font-size:.85rem" data-del="${t.id}" type="button">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="7" class="muted">Nothing here.</td></tr>');}
 async function approve(ids){if(!ids.length)return;const{data:u}=await sb.auth.getUser();
   const r=await sb.from('tests_v2').update({status:'approved',approved_by:u.user?.email,approved_at:new Date().toISOString()}).in('id',ids);
   msg(r.error?'Could not approve.':`Approved ✓ ${ids.length} result${ids.length>1?'s':''}.`);const done=rows.filter(t=>ids.includes(t.id)).map(t=>({...t,status:'approved'}));await draw();
   if(!r.error&&window.KS){try{const n=await KS.afterApprove(done);if(n)msg(n);}catch(err){console.error(err);}}
   if(!r.error&&window.KEM){try{await KEM.sendFor(done);}catch(err){console.error(err);msg('Approved ✓, but the parent emails could not be prepared. Send them from Emails → Send.');}await draw();}}
 $('rv-show').onchange=draw;$('rv-class').onchange=()=>{draw();drawHold();};
-$('rv-approve-all').onclick=()=>{const ids=rows.filter(t=>t.status!=='approved').map(t=>t.id);if(ids.length&&confirm(`Approve ${ids.length} result${ids.length>1?'s':''}?`))approve(ids);};
+$('rv-approve-all').onclick=()=>{const ids=rows.filter(t=>t.status==='pending').map(t=>t.id);if(ids.length&&confirm(`Approve ${ids.length} result${ids.length>1?'s':''}?`))approve(ids);};
 $('rv-table').onclick=async ev=>{const d=ev.target.dataset;if(d.ok)approve([d.ok]);
   if(d.play&&window.IS_ADMIN){const t=rows.find(x=>x.id===d.play);const u=await sb.storage.from('recordings').createSignedUrl(t.audio_path,3600);
     if(u.error){msg('Could not open the recording.');return;}const a=$('rv-audio');a.hidden=false;a.src=u.data.signedUrl;a.play().catch(()=>{});a.scrollIntoView({behavior:'smooth',block:'center'});msg(`Playing: ${window.__rvName(t.student_id)} · ${testName(t.test,t.round)}`);}
