@@ -290,7 +290,9 @@ function pick(){const v=$('ka-test').value;S.test=v;S.round=+$('ka-round').value
     S.passed.has('d13')&&S.holdN===13?'He passed all 13 dargas.':
     `He is holding on darga ${HEB[S.holdN]}.${S.oldPassed.size?` Passed in the old system: ${[...S.oldPassed].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${S.skipped.size?` His class skips: ${[...S.skipped].sort((a,b)=>a-b).map(n=>HEB[n]).join(', ')}.`:''}${+v.slice(1)>S.holdN?' (Admin: testing ahead.)':''} Green or yellow passes; red keeps it locked.`;
   loadClass();}
-async function save(){if(S.saved||!who())return;const tr=isTraining(),sid=tr?null:$('t-student').value,cid=tr?null:$('t-class').value;const{data:u}=await sb.auth.getUser();
+let saving=false;
+async function save(){if(S.saved||!who()||saving)return;saving=true;try{await save1();}finally{saving=false;}}
+async function save1(){const tr=isTraining(),sid=tr?null:$('t-student').value,cid=tr?null:$('t-class').value;const{data:u}=await sb.auth.getUser();
   let row={student_id:sid,class_id:cid,...(tr?{status:'training'}:{}),teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:S.marks,secs:Math.round(secs())};
   if(isRules()){const RS_=rulesScore();Object.assign(row,{rules_known:RS_.known,total:13,correct:RS_.known,pct:Math.round(100*RS_.known/13),color:RS_.known===13?'green':'red',
       practice:RS_.per.map((p,i)=>p.n<3?A.rules.rules[i].heb:null).filter(Boolean)});}
@@ -304,7 +306,7 @@ async function save(){if(S.saved||!who())return;const tr=isTraining(),sid=tr?nul
   const r=await sb.from('tests_v2').insert(row);
   if(!r.error&&prev&&window.KS?.logSave)KS.logSave(prev,row).catch(()=>{});
   if(r.error){console.error(r.error);msg(/tests_v2/.test(r.error.message||'')?'The new results table is not set up yet (run sql/tests-v2.sql).':'Could not save. Check the internet connection and try again.');return;}
-  S.saved=true;if(tr){msg('Saved ✓ training recording (for the AI only).');return;}const done=who();nextStudent();msg(`Saved ✓ ${done}. It waits for approval before anything goes to parents. Now: ${who()||'end of class'}.`);}
+  S.saved=true;if(tr){draw();msg('Saved ✓ training recording (for the AI only). Find it in Results → Show → Training recordings.');return;}const done=who();nextStudent();msg(`Saved ✓ ${done}. It waits for approval before anything goes to parents. Now: ${who()||'end of class'}.`);}
 // NA: "not tested / could not be tested" (the old sheet's NA). Saves a result with no marks; it never passes the darga and waits for approval like any result.
 async function saveNA(){const sid=$('t-student').value,cid=$('t-class').value;if(!who()||!sid||sid==='training'){msg('Pick a boy first.');return;}
   if(touched()&&!S.saved&&!confirm('This test has marks that are not saved. Mark him NA instead and lose them?'))return;
