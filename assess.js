@@ -299,8 +299,10 @@ async function save(){if(S.saved||!who())return;const tr=isTraining(),sid=tr?nul
   if(blob){const ext=/mp4|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':'webm',path=`v2/${crypto.randomUUID()}.${ext}`;
     const up=await sb.storage.from('recordings').upload(path,blob,{contentType:blob.type||'audio/webm'});
     if(!up.error){row.audio_path=path;row.audio_type=blob.type||'audio/webm';}else console.warn('recording upload failed',up.error);}
-  if(!isRules()){const ed=window.KE?KE.forTest(S.test):{};if(Object.keys(ed).length)row.edits=ed;}
+  {const ed=window.KE?KE.forTest(S.test):{};if(Object.keys(ed).length)row.edits=ed;}
+  const prev=tr?null:(await sb.from('tests_v2').select('*').eq('student_id',sid).eq('test',row.test).eq('round',row.round).order('created_at',{ascending:false}).limit(1)).data?.[0];
   const r=await sb.from('tests_v2').insert(row);
+  if(!r.error&&prev&&window.KS?.logSave)KS.logSave(prev,row).catch(()=>{});
   if(r.error){console.error(r.error);msg(/tests_v2/.test(r.error.message||'')?'The new results table is not set up yet (run sql/tests-v2.sql).':'Could not save. Check the internet connection and try again.');return;}
   S.saved=true;if(tr){msg('Saved ✓ training recording (for the AI only).');return;}const done=who();nextStudent();msg(`Saved ✓ ${done}. It waits for approval before anything goes to parents. Now: ${who()||'end of class'}.`);}
 // NA: "not tested / could not be tested" (the old sheet's NA). Saves a result with no marks; it never passes the darga and waits for approval like any result.
@@ -308,7 +310,10 @@ async function saveNA(){const sid=$('t-student').value,cid=$('t-class').value;if
   if(touched()&&!S.saved&&!confirm('This test has marks that are not saved. Mark him NA instead and lose them?'))return;
   if(!confirm(`Mark ${who()} NA (not tested) on ${isRules()?'the rules test':`darga ${HEB[+S.test.slice(1)]}${S.test==='d13'&&S.round>1?` (round ${HEB[S.round]})`:''}`}?`))return;
   const{data:u}=await sb.auth.getUser();
-  const r=await sb.from('tests_v2').insert({student_id:sid,class_id:cid,teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:{},na:true,color:'na'});
+  const naRow={student_id:sid,class_id:cid,teacher_email:u.user?.email,test:S.test,round:S.test==='d13'?S.round:1,marks:{},na:true,color:'na'};
+  const prev=(await sb.from('tests_v2').select('*').eq('student_id',sid).eq('test',naRow.test).eq('round',naRow.round).order('created_at',{ascending:false}).limit(1)).data?.[0];
+  const r=await sb.from('tests_v2').insert(naRow);
+  if(!r.error&&prev&&window.KS?.logSave)KS.logSave(prev,naRow).catch(()=>{});
   if(r.error){console.error(r.error);msg(/\bna\b/.test(r.error.message||'')?'NA is not set up yet (run sql/class-skips.sql).':'Could not save. Check the internet connection and try again.');return;}
   const done=who();S.saved=true;nextStudent();msg(`Saved NA ✓ ${done}. Now: ${who()||'end of class'}.`);}
 $('ka-na').onclick=saveNA;
@@ -323,7 +328,7 @@ $('ka-round').onchange=()=>pick();
 stage.addEventListener('change',ev=>{if(ev.target.matches('[data-round]')&&S.screen==='start'){$('ka-round').value=ev.target.value;pick();}});
 $('ka-print').onclick=()=>window.KE?KE.printTest(S.test):window.open('paper/'+(isRules()?'rules':'d'+String(+S.test.slice(1)).padStart(2,'0'))+'.pdf','_blank');
 // pick up admins' latest box changes before each test
-const _pick=pick;pick=function(){_pick();if(window.KE&&A&&!isRules())KE.load().then(()=>{if(S.screen==='start'){KE.apply(A);draw();}}).catch(()=>{});};
+const _pick=pick;pick=function(){_pick();if(window.KE&&A)KE.load().then(()=>{if(S.screen==='start'){KE.apply(A);draw();}}).catch(()=>{});};
 const oldStudent=$('t-student').onchange;$('t-student').onchange=e=>{oldStudent?.(e);$('ka-test').dataset.auto='1';refreshHold();};
 const oldClass=$('t-class').onchange;$('t-class').onchange=e=>{oldClass?.(e);$('ka-test').dataset.auto='1';refreshHold();};
 document.querySelectorAll('#nav [data-view=test]').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>{fit();refreshHold();},50)));

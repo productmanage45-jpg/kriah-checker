@@ -104,7 +104,7 @@ function resultHtml(it){const t=it.test,v=it.vars,k=it.klass;if(!t)return '';con
   if(!rules&&window.KS){const c=KS.chips(t);if(c)h+=`<div style="margin-top:4px">${c}</div>`;}
   const steps=[...new Set((t.practice||[]).filter(p=>p&&p.step).map(p=>p.step))];
   if(!rules&&!later&&it.color!=='green'&&steps.length)h+=`<div>To practice: booklet step${steps.length>1?'s':''} ${esc(steps.join(', '))}</div>`;
-  if(rules){const miss=KV.rulesOf(t.marks).filter(x=>x.n<3);if(miss.length)h+=`<div>Rules to practice: <span dir="rtl">${miss.map(x=>esc(x.r.heb)).join(' · ')}</span></div>`;}
+  if(rules){const miss=KV.rulesOf(t.marks,t.edits).filter(x=>x.n<3);if(miss.length)h+=`<div>Rules to practice: <span dir="rtl">${miss.map(x=>esc(x.r.heb)).join(' · ')}</span></div>`;}
   return `<div style="border:1px solid #d0d7de;border-radius:8px;padding:10px 14px;margin:14px 0;font-size:15px;line-height:1.7">${h}</div>`;}
 function emailHtml(it,note){
   const v=it.vars,t=msgsFor(it.level.id),msgHtml=t[it.color]||'';
@@ -129,7 +129,7 @@ function emailHtml(it,note){
   return h+'</div>';}
 // The practice PDFs for a yellow or red result: that darga's pages, or the pages of the rules he missed
 function practiceFiles(it){const t=it.test;if(!t||it.color==='green'||(t.round||1)>1)return [];
-  if(t.test==='rules')return KV.rulesOf(t.marks).map((x,i)=>({...x,i})).filter(x=>x.n<3).map(x=>[`practice/r${String(x.i+1).padStart(2,'0')}.pdf`,`Rule ${x.r.heb}`]);
+  if(t.test==='rules')return KV.rulesOf(t.marks,t.edits).map((x,i)=>({...x,i})).filter(x=>x.n<3).map(x=>[`practice/r${String(x.i+1).padStart(2,'0')}.pdf`,`Rule ${x.r.heb}`]);
   const b=KV.booklet({...t,color:it.color});return b?[[b.file,b.grand?`Practice ${b.name}`:'Practice pages']]:[];}
 // Red speed (Dec 20 spec): that darga's fluency sheets for home, fluency/home/dNN.pdf (dargas 2–13), when the package has them
 function fluencyFiles(it){const t=it.test;if(!t||!window.KS||it.color==='red'||KS.color(t)!=='red')return [];const n=+String(t.test).slice(1);

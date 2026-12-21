@@ -13,7 +13,13 @@ async function load(){if(typeof sb==='undefined'||!sb)return cur;const r=await s
 const forTest=id=>cur[id]||{};
 // Put the edits into the loaded assessments (the originals are kept on each item)
 function apply(A){for(const[k,t]of Object.entries(A.tests)){const id='d'+(+k.slice(1));
-  for(const it of t.items){it._orig??=it.units;it.units=cur[id]?.[it.n]||it._orig;}}return A;}
+  for(const it of t.items){it._orig??=it.units;it.units=cur[id]?.[it.n]||it._orig;}}
+  (A.rules?.rules||[]).forEach((r,ri)=>r.items.forEach((it,ii)=>it.forEach((w,wi)=>{w._orig??=w.segments;w._otext??=w.text;
+    const ed=cur.rules?.[rcode(ri,ii,wi)];w.segments=ed||w._orig;w.text=ed?text(ed):w._otext;})));return A;}
+// Rules test: one box per word, numbered (rule+1)*100+(item+1)*10+(word+1); a word is its segments [{t,rule}], rule = the underlined part
+const rcode=(ri,ii,wi)=>(ri+1)*100+(ii+1)*10+wi+1;
+const rword=(A,n)=>{const ri=Math.floor(n/100)-1,ii=Math.floor(n%100/10)-1,wi=n%10-1;return A.rules.rules[ri]?.items[ii]?.[wi];};
+const rorig=w=>(w._orig||w.segments).map(g=>({t:g.t,rule:!!g.rule}));
 const VOW=[['\u05B2','CHAT'],['\u05B1','CHAT'],['\u05B3','CHAT'],['\u05B8','K'],['\u05C7','K'],['\u05B7','P'],['\u05B5','T'],['\u05B6','S'],['\u05B9','CH'],['\u05BA','CH'],['\u05B4','HI'],['\u05BB','KU'],['\u05B0','SH']];
 // One sound from its text: kind 'cv' (letter + nikud), 'bare' (letter only) or 'silent'
 function unit(text,kind){text=String(text||'').trim();const base=(text.match(/[\u05D0-\u05EA]/)||[''])[0];
@@ -65,12 +71,17 @@ document.querySelectorAll('#nav [data-view]').forEach(b=>{if(b!==btn)b.addEventL
 let A=null,sel=null;
 btn.onclick=async()=>{document.querySelectorAll('section[id^="v-"]').forEach(s=>{if(s!==sec)s.hidden=true;});
   document.querySelectorAll('#nav [data-view]').forEach(b=>b.classList.toggle('on',b===btn));sec.hidden=false;msg('');
-  A=await KV.load();if(!$('ed-test').options.length)$('ed-test').innerHTML=Array.from({length:13},(_,i)=>`<option value="d${i+1}">${e(KV.title('d'+(i+1)))}</option>`).join('');
+  A=await KV.load();if(!$('ed-test').options.length)$('ed-test').innerHTML=Array.from({length:13},(_,i)=>`<option value="d${i+1}">${e(KV.title('d'+(i+1)))}</option>`).join('')+`<option value="rules">${e(KV.title('rules'))} (rules test)</option>`;
   await load();draw();};
 $('ed-test').onchange=()=>{sel=null;draw();};
 $('ed-print').onclick=()=>printTest($('ed-test').value);
 const testObj=id=>A.tests[pad(id)];
-function draw(){const id=$('ed-test').value,t=testObj(id),ed=forTest(id);$('ed-pdf').href=`paper/${pad(id)}.pdf`;
+function drawRulesGrid(){const ed=forTest('rules');$('ed-pdf').href='paper/rules.pdf';
+  $('ed-grid').innerHTML=`<p class="muted" style="margin:0 0 8px">Underlined = the part of the word the rule is about (only it can be marked wrong).</p>`+A.rules.rules.map((r,ri)=>`<div class="ed-part">${e(r.heb)} · ${e(r.name)}</div><div class="ed-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${
+    r.items.map((it,ii)=>it.map((w,wi)=>{const n=rcode(ri,ii,wi),segs=ed[n]||rorig(w);
+      return `<div class="ed-box${ed[n]?' chg':''}${sel===n?' sel':''}" data-n="${n}"><i>${ii+1}</i>${segs.map(g=>g.rule?`<u>${e(g.t)}</u>`:e(g.t)).join('')}</div>`;}).join('')).join('')}</div>`).join('');
+  drawPanel();drawHist();}
+function draw(){const id=$('ed-test').value;if(id==='rules')return drawRulesGrid();const t=testObj(id),ed=forTest(id);$('ed-pdf').href=`paper/${pad(id)}.pdf`;
   $('ed-grid').innerHTML=['A','B','C','D'].map((p,pi)=>{const its=t.items.filter(x=>x.part===p);if(!its.length)return '';const cols=t.cfg.cols[pi]||12;
     return `<div class="ed-part">${HEB[pi+1]}</div><div class="ed-grid" style="grid-template-columns:repeat(${Math.min(cols,12)},minmax(0,1fr))">${its.map(it=>{const us=ed[it.n]||it._orig||it.units;
       return `<div class="ed-box${ed[it.n]?' chg':''}${sel===it.n?' sel':''}" data-n="${it.n}"><i>${it.n}</i>${us.map(u=>`<span class="${u.kind==='silent'?'s':''}">${e(u.t)}</span>`).join('')}</div>`;}).join('')}</div>`;}).join('');
@@ -80,6 +91,15 @@ const say=t=>{$('ed-err').textContent=t;msg(t);};
 const done=t=>{const p=$('ed-say');p.textContent=t;p.hidden=!t;msg(t);};
 function drawPanel(){const id=$('ed-test').value,t=testObj(id),dlg=$('ed-dlg');if(!sel){$('ed-panel').innerHTML='';if(dlg.open)dlg.close();return;}
   $('ed-err').textContent='';if(!dlg.open)dlg.showModal();
+  if(id==='rules'){const w=rword(A,sel),orig=rorig(w),now=forTest('rules')[sel];draft??=(now||orig).map(g=>({...g}));
+    $('ed-panel').innerHTML=`<h3 style="margin:0 0 4px">Rule ${e(A.rules.rules[Math.floor(sel/100)-1].heb)} · word <span class="he">${e(text(now||orig))}</span>${now?` <span class="muted" style="font-weight:400">· original <span class="he">${e(text(orig))}</span></span>`:''}</h3>
+      <p class="muted" style="margin:0">The word is split into pieces. Tick "Underlined" on the piece the rule is about; only that piece can be marked wrong.</p>
+      <div class="ed-units">${draft.map((g,i)=>`<div class="ed-u"><input data-ui="${i}" value="${e(g.t)}" lang="he" autocomplete="off">
+        <label style="font-size:.85rem"><input type="checkbox" data-ur="${i}"${g.rule?' checked':''}> Underlined</label>
+        <button class="btn" type="button" data-urm="${i}" style="padding:2px 8px;font-size:.8rem" ${draft.length<2?'disabled':''}>Remove</button></div>`).join('')}
+        <button class="btn" type="button" id="ed-add" style="align-self:center">+ Piece</button></div>
+      <div class="row"><button class="btn primary" id="ed-save" type="button">Save change</button><button class="btn" id="ed-cancel" type="button">Cancel</button>
+        ${now?'<button class="btn no" id="ed-orig" type="button">Back to the original</button>':''}</div>`;return;}
   const it=t.items.find(x=>x.n===sel),orig=it._orig||it.units;draft??=(forTest(id)[sel]||orig).map(u=>({...u}));
   $('ed-panel').innerHTML=`<h3 style="margin:0 0 4px">Box ${sel} <span class="muted" style="font-weight:400">· now <span class="he">${e(text(forTest(id)[sel]||orig))}</span>${forTest(id)[sel]?` · original <span class="he">${e(text(orig))}</span>`:''}</span></h3>
     <p class="muted" style="margin:0">Each piece is one sound (a letter with its nikud). "Silent" letters are grayed and don't count.</p>
@@ -91,10 +111,19 @@ function drawPanel(){const id=$('ed-test').value,t=testObj(id),dlg=$('ed-dlg');i
       ${forTest(id)[sel]?'<button class="btn no" id="ed-orig" type="button">Back to the original</button>':''}</div>`;}
 sec.addEventListener('click',async ev=>{const b=ev.target.closest('[data-n],#ed-add,[data-urm],#ed-save,#ed-cancel,#ed-orig,[data-undo]');if(!b)return;const id=$('ed-test').value;
   if(b.dataset.n&&b.classList.contains('ed-box')){sel=+b.dataset.n;draft=null;done('');draw();setTimeout(()=>$('ed-panel').querySelector('[data-ui]')?.select(),50);return;}
-  if(b.id==='ed-add'){draft.push({t:'',kind:'cv'});drawPanel();return;}
+  if(b.id==='ed-add'){draft.push(id==='rules'?{t:'',rule:false}:{t:'',kind:'cv'});drawPanel();return;}
   if(b.dataset.urm!=null){draft.splice(+b.dataset.urm,1);drawPanel();return;}
   if(b.id==='ed-cancel'){sel=null;draft=null;draw();return;}
   if(b.id==='ed-save'||b.id==='ed-orig'){if(!window.IS_ADMIN){say('Only admins can edit tests.');return;}
+    if(id==='rules'){const w=rword(A,sel),orig=rorig(w),now=forTest('rules')[sel];let units;
+      if(b.id==='ed-orig')units=orig;
+      else{units=draft.map(g=>({t:String(g.t||'').trim(),rule:!!g.rule}));
+        if(units.some(g=>!/[\u05D0-\u05EA]/.test(g.t))){say('Every piece needs a Hebrew letter. Remove empty pieces.');return;}
+        if(!units.some(g=>g.rule)){say('Tick "Underlined" on the piece the rule is about.');return;}}
+      if(JSON.stringify(units)===JSON.stringify(now||orig)){say('Nothing changed.');return;}
+      const r=await sb.from('assessment_edits').insert({test:'rules',item_n:sel,units});
+      if(r.error){console.error(r.error);say('Could not save the change: '+(r.error.message||'unknown error'));return;}
+      done(`Saved ✓ The rules test now has ${text(units)} in place of ${text(now||orig)}. Tests from now on use it.`);sel=null;draft=null;await load();draw();return;}
     const it=testObj(id).items.find(x=>x.n===sel);let units;
     if(b.id==='ed-orig')units=(it._orig||it.units).map(u=>({...u}));
     else{units=draft.map(u=>unit(u.t,u.kind));
@@ -109,13 +138,13 @@ sec.addEventListener('click',async ev=>{const b=ev.target.closest('[data-n],#ed-
     done(r.error?'Could not undo.':'Undone ✓');await load();draw();}});
 $('ed-dlg').addEventListener('close',()=>{if(sel){sel=null;draft=null;draw();}});
 sec.addEventListener('input',ev=>{const i=ev.target.dataset.ui;if(i!=null&&draft)draft[+i].t=ev.target.value;});
-sec.addEventListener('change',ev=>{const i=ev.target.dataset.uk;if(i!=null&&draft)draft[+i].kind=ev.target.value;});
-function drawHist(){const id=$('ed-test').value,t=testObj(id),list=rows.filter(x=>x.test===id).slice().reverse();
+sec.addEventListener('change',ev=>{const i=ev.target.dataset.uk;if(i!=null&&draft)draft[+i].kind=ev.target.value;const r=ev.target.dataset.ur;if(r!=null&&draft)draft[+r].rule=ev.target.checked;});
+function drawHist(){const id=$('ed-test').value,t=id==='rules'?null:testObj(id),list=rows.filter(x=>x.test===id).slice().reverse();
   // the change that is in force for each box (only it can be undone)
   const live=new Set();const seen=new Set();for(const x of list){if(x.undone||seen.has(x.item_n))continue;seen.add(x.item_n);live.add(x.id);}
-  const before=x=>{const older=rows.filter(y=>y.test===id&&y.item_n===x.item_n&&y.id<x.id&&!y.undone).pop();const it=t.items.find(i=>i.n===x.item_n);return text(older?older.units:(it?._orig||it?.units));};
+  const before=x=>{const older=rows.filter(y=>y.test===id&&y.item_n===x.item_n&&y.id<x.id&&!y.undone).pop();if(older)return text(older.units);if(id==='rules'){const w=rword(A,x.item_n);return w?text(rorig(w)):'';}const it=t.items.find(i=>i.n===x.item_n);return text(it?._orig||it?.units);};
   $('ed-hist').innerHTML='<tr><th>When</th><th>Who</th><th>Box</th><th>From</th><th>To</th><th></th></tr>'+(list.length?list.map(x=>`<tr${x.undone?' style="opacity:.5"':''}>
-    <td>${new Date(x.edited_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</td><td>${e(x.edited_by||'')}</td><td>${x.item_n}</td>
+    <td>${new Date(x.edited_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</td><td>${e(x.edited_by||'')}</td><td>${id==='rules'?`${e(A.rules.rules[Math.floor(x.item_n/100)-1]?.heb||'')} · ${Math.floor(x.item_n%100/10)}`:x.item_n}</td>
     <td class="he">${e(before(x))}</td><td class="he">${e(text(x.units))}</td>
     <td>${x.undone?`Undone${x.undone_by?' by '+e(x.undone_by):''}`:live.has(x.id)?`<button class="btn" type="button" data-undo="${x.id}" style="padding:3px 10px;font-size:.85rem">Undo</button>`:''}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">No changes to this test yet.</td></tr>');}
 

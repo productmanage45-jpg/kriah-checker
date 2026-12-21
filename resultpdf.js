@@ -36,7 +36,7 @@ function page(it){const t=it.test,v=it.vars,k=it.klass||{},rules=t.test==='rules
         <div style="position:absolute;top:3px;left:calc(${pos(k.fl)}% - 1px);width:2px;height:18px;background:#374151"></div>
         <div style="position:absolute;top:2px;left:calc(${pos(fl)}% - 10px);width:20px;height:20px;border-radius:10px;background:#1e3a5f;border:3px solid #fff;box-shadow:0 0 0 1px #94a3b8"></div></div>
         <div style="display:flex;justify-content:space-between;font-size:12px;color:#6b7280;margin:0 2px"><span>slowest ${lo}</span><span>fastest ${hi}</span></div>`;}}
-  else{const miss=KV.rulesOf(t.marks).filter(x=>x.n<3);cls=`<div style="font-size:15px">${miss.length?`Rules to practice: <span dir="rtl" class="kh">${miss.map(x=>e(x.r.heb)).join(' · ')}</span>`:'Every rule right.'}</div>`;}
+  else{const miss=KV.rulesOf(t.marks,t.edits).filter(x=>x.n<3);cls=`<div style="font-size:15px">${miss.length?`Rules to practice: <span dir="rtl" class="kh">${miss.map(x=>e(x.r.heb)).join(' · ')}</span>`:'Every rule right.'}</div>`;}
   // practice line
   const steps=[...new Set((t.practice||[]).filter(p=>p&&p.step).map(p=>p.step))];
   const bk=KV.booklet(t);

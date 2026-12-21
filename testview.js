@@ -38,13 +38,17 @@ function mistakes(id,marks,ed){const out={letter:[],nikud:[],skips:0},t=testOf(i
   t.items.forEach(it=>unitsOf(it,ed).forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(!m||x.kind==='silent')return;
     if(m.m){out.skips++;return;}if(m.l)out.letter.push(x.base);if(m.n&&x.v&&VOWEL[x.v])out.nikud.push(VOWEL[x.v][0]);}));
   return out;}
-function rulesOf(marks){return A.rules.rules.map((r,ri)=>{const oks=r.items.map((it,ii)=>it.every((w,wi)=>w.segments.every((g,si)=>!g.rule||!(marks||{})[`${ri}-${ii}-${wi}-${si}`])));
+// Rules words can be edited too: ed[(rule+1)*100+(item+1)*10+(word+1)] = the word's segments [{t,rule}]
+const rcode=(ri,ii,wi)=>(ri+1)*100+(ii+1)*10+wi+1;
+const segsOf=(w,ri,ii,wi,ed)=>(ed&&ed[rcode(ri,ii,wi)])||w._orig||w.segments;
+const wordOf=(w,ri,ii,wi,ed)=>segsOf(w,ri,ii,wi,ed).map(g=>g.t).join('');
+function rulesOf(marks,ed){return A.rules.rules.map((r,ri)=>{const oks=r.items.map((it,ii)=>it.every((w,wi)=>segsOf(w,ri,ii,wi,ed).every((g,si)=>!g.rule||!(marks||{})[`${ri}-${ii}-${wi}-${si}`])));
   return{r,oks,n:oks.filter(Boolean).length};});}
 
 const KEY=`<div class="kv-key"><span><b class="kh kv-l">בֶ</b>letter mistake</span><span><b class="kh kv-n">בֶ</b>nikud mistake</span><span><b class="kh kv-m">בֶ</b>skipped</span></div>`;
 function html(id,marks,ed){marks=marks||{};
-  if(id==='rules')return `<div class="kv"><div class="kv-rules">${rulesOf(marks).map(({r,oks,n})=>`<div class="kv-rule${n<3?' bad':''}"><span class="no kh">${e(r.heb)}</span><span class="ws kh">${
-    r.items.map((it,ii)=>`<span class="${oks[ii]?'':'x'}">${e(it.map(w=>w.text).join(' – '))}</span>`).join('')}</span><span class="sc">${n===3?'✓':n+'/3'}</span></div>`).join('')}</div></div>`;
+  if(id==='rules')return `<div class="kv"><div class="kv-rules">${rulesOf(marks,ed).map(({r,oks,n},ri)=>`<div class="kv-rule${n<3?' bad':''}"><span class="no kh">${e(r.heb)}</span><span class="ws kh">${
+    r.items.map((it,ii)=>`<span class="${oks[ii]?'':'x'}">${e(it.map((w,wi)=>wordOf(w,ri,ii,wi,ed)).join(' – '))}</span>`).join('')}</span><span class="sc">${n===3?'✓':n+'/3'}</span></div>`).join('')}</div></div>`;
   const t=testOf(id);if(!t)return '';const C=t.cfg;let h='';
   ['A','B','C','D'].forEach((p,pi)=>{const its=t.items.filter(x=>x.part===p);if(!its.length)return;const cols=C.cols[pi]??4;let tot=0,ok=0;
     const cells=its.map(it=>{let bad=false;const us=unitsOf(it,ed).map((x,i)=>{const m=marks[it.n+'-'+i]||{},wrong=x.kind!=='silent'&&(m.l||m.n||m.m);
@@ -63,5 +67,5 @@ function topNikud(id,marks,ed){const t=testOf(id),c={};if(!t)return null;
 function booklet(t){if(!t||t.na||t.test==='rules'||t.color==='green')return null;const n=+String(t.test).slice(1);if(!(n>=1))return null;
   let d=n,count=null;if(n===13){if((t.round||1)>1)return null;const top=topNikud(t.test,t.marks,t.edits);if(!top)return null;d=top.darga;count=top.count;}
   if(d>12)return null;return{darga:d,grand:n===13,count,file:`practice/d${String(d).padStart(2,'0')}.pdf`,name:heName(d),heb:HEB[d]};}
-window.KV={load,get A(){return A;},HEB,VOWEL,title,heName,mistakes,rulesOf,html,topNikud,booklet};
+window.KV={rcode,segsOf,wordOf,load,get A(){return A;},HEB,VOWEL,title,heName,mistakes,rulesOf,html,topNikud,booklet};
 })();

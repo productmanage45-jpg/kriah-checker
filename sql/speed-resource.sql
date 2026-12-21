@@ -74,3 +74,5 @@ drop policy if exists "fluency staff: retest" on tests_v2;
 create policy "fluency staff: retest" on tests_v2 for insert to authenticated with check (public.is_my_fluency_boy(student_id) and status = 'pending');
 drop policy if exists "fluency staff: old marks" on tests;
 create policy "fluency staff: old marks" on tests for select to authenticated using (public.is_my_fluency_boy(student_id));
+-- Fluency staff can add to the score-changes log for their own boys (a retest they save)
+drop policy if exists "changes: add" on score_changes; create policy "changes: add" on score_changes for insert to authenticated with check (public.can_class(class_id) or public.is_my_fluency_boy(student_id));

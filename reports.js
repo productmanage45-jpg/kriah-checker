@@ -151,7 +151,7 @@ function detailHtml(t,others){
   if(isRules(t))facts.push(`${t.rules_known} of 13 rules known`);
   else{facts.push(`${t.correct} of ${t.total} sounds correct`);if(t.fluency)facts.push(`${t.fluency}/min`);facts.push(`letters ${t.letter_pct}%`);if(t.nikud_pct!=null)facts.push(`nikud ${t.nikud_pct}%`);if(t.skips)facts.push(`${t.skips} skipped`);}
   if(t.teacher_email)facts.push(t.teacher_email);
-  const lt=tally(d.letter),nk=tally(d.nikud),steps=(t.practice||[]).filter(p=>p&&p.step),rules=isRules(t)?KV.rulesOf(t.marks).map((x,i)=>({...x,i})).filter(x=>x.n<3):[];
+  const lt=tally(d.letter),nk=tally(d.nikud),steps=(t.practice||[]).filter(p=>p&&p.step),rules=isRules(t)?KV.rulesOf(t.marks,t.edits).map((x,i)=>({...x,i})).filter(x=>x.n<3):[];
   return `<div class="rp-dhead">${facts.map(esc).join(' · ')}</div>
     ${lt.length||nk.length?`<div class="rp-dsec"><b>Missed</b><div class="rp-lchips">${[...lt.map(([x,k])=>[x,k]),...nk.map(([x,k])=>[glyph(x),k])].map(([x,k])=>`<span>${esc(x)}${k>1?` <small class="muted" dir="ltr">×${k}</small>`:''}</span>`).join('')}</div></div>`:''}
     ${steps.length?`<div class="rp-dsec"><b>To practice</b> ${(b=>b?`<a class="no-print" href="${b.file}" target="_blank" rel="noopener">${b.grand?`The <bdi class="rp-he">${esc(b.name)}</bdi> booklet, the nikud he missed most (PDF)`:'Practice pages for this darga (PDF)'}</a>`:'')(KV.booklet(t))}<div class="rp-steps">${steps.map(p=>`<span>Step ${esc(p.step)} <bdi class="rp-he">${esc(p.g||'')}</bdi></span>`).join('')}</div></div>`:''}

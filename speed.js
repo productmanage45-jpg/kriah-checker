@@ -73,7 +73,8 @@ async function afterApprove(rows){const db=DB();if(!db||!rows?.length)return '';
   const me=(await db.auth.getUser()).data.user?.email;
   for(const sid of sids){const mine=all.data.filter(t=>t.student_id===sid),s=students.find(x=>x.id===sid),c=classes.find(x=>x.id===s?.class_id);
     for(const r of rows.filter(t=>t.student_id===sid)){const prev=mine.filter(t=>t.id!==r.id&&t.test===r.test&&(t.round||1)===(r.round||1)&&when(t)<=when(mine.find(x=>x.id===r.id)||r)).sort((x,y)=>when(x)<when(y)?-1:1).pop();
-      if(prev)await db.from('score_changes').insert({student_id:sid,class_id:r.class_id,test:r.test,round:r.round||1,was:fmt(prev),now:fmt(r),what:'Retest'});}
+      if(prev)await db.from('score_changes').insert({student_id:sid,class_id:r.class_id,test:r.test,round:r.round||1,was:fmt(prev),now:fmt(r),what:'Retest'});
+      else{const was=await oldMark(sid,r);if(was)await db.from('score_changes').insert({student_id:sid,class_id:r.class_id,test:r.test,round:r.round||1,was,now:fmt(r),what:'Old mark moved over (retested in the new system)'});}}
     const L=lists(mine);
     for(const list of['accuracy','fluency']){const x=L[list];if(!x.on||!rows.some(r=>r.id===x.t.id))continue;
       const f=await db.from('watch_flags').insert({student_id:sid,class_id:s?.class_id,list,test_id:x.t.id,reason:x.reason}).select('id').single();if(f.error)continue;   // already flagged for this test
@@ -87,12 +88,21 @@ async function afterApprove(rows){const db=DB();if(!db||!rows?.length)return '';
       if(res?.ok)await db.from('watch_flags').update({emailed_at:new Date().toISOString(),emailed_to:res.to}).eq('id',f.data.id);
       notes.push(`${s?studentLabel(s):'?'}: on the ${list} list${res?.ok?' · emailed':` · email not sent (${res?.err||'?'})`}`);}}
   return notes.join('\n');}
+// The old system's mark on this darga, if he had one and this is his first approved new test on it
+async function oldMark(sid,r){const m=/^d(\d+)$/.exec(r.test);if(!m||(r.round||1)!==1||!window.KO)return '';
+  try{const rows=await KO.rows('tests',KO.COLS,[sid]);const x=KO.convert(rows).marks[+m[1]];if(!x||x.also||x.assumed)return '';
+    return `${x.res?`${x.res.correct}/${x.res.total} `:''}${x.color||''} (old system${x.old?`, old ${x.old}`:''})`.replace(/\s+/g,' ');}catch{return '';}}
+// A new test saved while an earlier one for the same darga still waits for approval, or a boy marked NA over a result
+async function logSave(prev,row){const db=DB();if(!db||!prev||!row?.student_id)return;
+  if(row.na){if(prev.na)return;await db.from('score_changes').insert({student_id:row.student_id,class_id:row.class_id,test:row.test,round:row.round||1,was:fmt(prev)+(prev.status==='approved'?'':' (waiting)'),now:'NA (not tested)',what:'Changed to not tested'});return;}
+  if(prev.status!=='pending')return;            // over an approved result it is a retest, logged when approved
+  await db.from('score_changes').insert({student_id:row.student_id,class_id:row.class_id,test:row.test,round:row.round||1,was:fmt(prev)+' (waiting)',now:fmt(row)+' (waiting)',what:'Result changed before approval'});}
 async function logDelete(t){const db=DB();if(!db||!t)return;await db.from('score_changes').insert({student_id:t.student_id,class_id:t.class_id,test:t.test,round:t.round||1,was:fmt(t)+(t.status==='approved'?'':' (waiting)'),now:'—',what:t.status==='approved'?'Result deleted':'Result deleted before approval'});}
 
 // Just the speed: colored chip, or plain fluency when there's no target yet
 function speedChip(t){if(!t?.fluency)return '–';const sp=color(t);if(!sp||sp==='none')return `${t.fluency}/min`;
   return `<span style="display:inline-block;padding:1px 9px;border-radius:999px;background:${BG[sp]};color:${FG[sp]};font-weight:600;font-size:.85em">${t.fluency}/min · ${sp}</span>`;}
-window.KS={load,color,target,chips,speedChip,box,gridControls,lists,ensureTargets,afterApprove,logDelete,fmt,staffName,
+window.KS={load,color,target,chips,speedChip,box,gridControls,lists,ensureTargets,afterApprove,logDelete,logSave,fmt,staffName,
   get mode(){return mode;},get SET(){return SET;},get STAFF(){return STAFF;},hasFluency:n=>!!FLU[n],ROLE:null};
 
 // ---- Screens: Boys to watch, Score changes; admin settings for speed ----
