@@ -34,7 +34,8 @@ async function drawHold(){const req=++holdReq,cid=$('rv-class').value,T=$('rv-ho
   if(req!==holdReq)return;
   const o=KO.byBoy(olds),n=KO.byBoy(news),count={};
   let h='';for(const c of classes.filter(c=>!cid||c.id===cid)){const boys=students.filter(s=>s.class_id===c.id);if(!boys.length)continue;
-    h+=`<tr><th>${e(c.name)}</th>${HEB.slice(1).map(x=>`<th>${x}</th>`).join('')}<th>מחזיק ב</th></tr>`;
+    const sk=(c.skipped_dargas||[]).map(n=>HEB[n]).join(' ');
+    h+=`<tr><th>${e(c.name)}${window.IS_ADMIN?`<div style="font-weight:400;font-size:.8rem">${sk?`Skips: ${sk}`:'Skips: none'} <button class="btn" style="padding:1px 8px;font-size:.75rem" data-skip="${c.id}" type="button" title="Dargas this whole class was allowed to skip. They count as passed for every boy in it.">change</button></div>`:''}</th>${HEB.slice(1).map(x=>`<th>${x}</th>`).join('')}<th>מחזיק ב</th></tr>`;
     for(const s of boys){const b=KO.boy(o[s.id],n[s.id],s.class_id);count[b.hold]=(count[b.hold]||0)+1;
       h+=`<tr><td><b>${e(studentLabel(s))}</b></td>`+HEB.slice(1).map((x,i)=>{const m=b.marks[i+1];if(!m)return '<td></td>';
         const txt=m.skip?'skip':m.na?'NA':m.isNew?m.pct+'%':m.res?`${m.res.correct}/${m.res.total}`:'✓';
@@ -57,6 +58,13 @@ async function approve(ids){if(!ids.length)return;const{data:u}=await sb.auth.ge
   msg(r.error?'Could not approve.':`Approved ✓ ${ids.length} result${ids.length>1?'s':''}.`);const done=rows.filter(t=>ids.includes(t.id)).map(t=>({...t,status:'approved'}));await draw();
   if(!r.error&&window.KS){try{const n=await KS.afterApprove(done);if(n)msg(n);}catch(err){console.error(err);}}
   if(!r.error&&window.KEM){try{await KEM.sendFor(done);}catch(err){console.error(err);msg('Approved ✓, but the parent emails could not be prepared. Send them from Emails → Send.');}await draw();}}
+// Skipped dargas: a darga the menahel lets a whole class skip counts as passed for every boy in it (admin only)
+$('rv-hold').addEventListener('click',async ev=>{const id=ev.target.dataset.skip;if(!id||!window.IS_ADMIN)return;const c=classes.find(x=>x.id===id);
+  const v=prompt(`Dargas ${c.name} skips, as letters with spaces (e.g. ו ז). Leave empty for none.\nThey count as passed for every boy in this class.`,(c.skipped_dargas||[]).map(n=>HEB[n]).join(' '));if(v===null)return;
+  const parts=v.replace(/[,،]/g,' ').split(/\s+/).filter(Boolean),nums=parts.map(p=>/^\d+$/.test(p)?+p:HEB.indexOf(p.replace(/[\u0591-\u05C7'"׳״]/g,'')));
+  if(nums.some(n=>!(n>=1&&n<=13))){alert('Use the darga letters א to יג (or numbers 1 to 13), with spaces between them.');return;}
+  const list=[...new Set(nums)].sort((a,b)=>a-b);const r=await sb.from('classes').update({skipped_dargas:list}).eq('id',id);
+  if(r.error){alert('Could not save: '+r.error.message);return;}c.skipped_dargas=list;drawHold();});
 $('rv-show').onchange=draw;$('rv-class').onchange=()=>{draw();drawHold();};
 $('rv-approve-all').onclick=()=>{const ids=rows.filter(t=>t.status==='pending').map(t=>t.id);if(ids.length&&confirm(`Approve ${ids.length} result${ids.length>1?'s':''}?`))approve(ids);};
 // See marks: the test as he read it, with each mistake marked (also for training tests)

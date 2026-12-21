@@ -224,13 +224,36 @@ body.focus-lock{overflow:hidden}
 
 <!-- Classes -->
 <section id="v-classes" hidden>
-  <div class="card">
-    <h2 style="margin-top:0;font-size:1.05rem">Add students</h2>
-    <p class="muted">Paste one student per line as: <b>Class, Student name, Parent email</b> (the email is optional). New classes are created automatically. Pasting a student who already exists updates the parent email.</p>
-    <textarea id="c-paste" rows="6" placeholder="Grade 2A, Moshe K., parent@example.com&#10;Grade 2A, Levi S."></textarea>
-    <div class="rec-row" style="justify-content:flex-start"><button class="btn primary" id="c-import" type="button">Add students</button></div>
-  </div>
-  <div class="card scroll"><table id="c-table"></table></div>
+  <div id="c-lists"></div>
+  <details class="card" id="c-add"><summary style="cursor:pointer;font-weight:600">Add a student</summary>
+    <div class="c-form">
+      <div><label class="f" for="ca-class">Class</label><select id="ca-class"></select></div>
+      <div id="ca-newwrap" hidden><label class="f" for="ca-new">New class name</label><input id="ca-new" placeholder="e.g. P1A Gimmel"></div></div>
+    <div class="c-form" dir="rtl">
+      <div><label class="f" for="ca-fhe">שם פרטי</label><input id="ca-fhe" dir="rtl"></div>
+      <div><label class="f" for="ca-lhe">שם משפחה</label><input id="ca-lhe" dir="rtl"></div></div>
+    <div class="c-form">
+      <div><label class="f" for="ca-name">English name (used in parent emails)</label><input id="ca-name" placeholder="e.g. Moshe Katz"></div>
+      <div><label class="f" for="ca-email">Parent email <span class="muted">(optional)</span></label><input id="ca-email" placeholder="parent@example.com"></div></div>
+    <div class="rec-row" style="justify-content:flex-start"><button class="btn primary" id="ca-add" type="button">Add student</button></div>
+    <details style="margin-top:14px"><summary class="muted" style="cursor:pointer">Adding a whole class? Paste a list instead</summary>
+      <p class="muted">One student per line as: <b>Class, Student name, Parent email</b> (the email is optional). New classes are created automatically. Pasting a student who already exists updates the parent email.</p>
+      <textarea id="c-paste" rows="6" placeholder="Grade 2A, Moshe K., parent@example.com&#10;Grade 2A, Levi S."></textarea>
+      <div class="rec-row" style="justify-content:flex-start"><button class="btn" id="c-import" type="button">Add the list</button></div>
+    </details>
+  </details>
+  <dialog id="c-edit" style="border:1px solid var(--line);border-radius:14px;padding:20px;max-width:440px;width:92vw">
+    <h3 style="margin:0 0 12px">Edit student</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" dir="rtl">
+      <div><label class="f" for="ce-fhe">שם פרטי</label><input id="ce-fhe" dir="rtl"></div>
+      <div><label class="f" for="ce-lhe">שם משפחה</label><input id="ce-lhe" dir="rtl"></div></div>
+    <div style="margin-top:10px"><label class="f" for="ce-name">English name (used in parent emails)</label><input id="ce-name"></div>
+    <div style="margin-top:10px"><label class="f" for="ce-email">Parent email</label><input id="ce-email" type="text" placeholder="parent@example.com (separate two with a comma)"></div>
+    <div style="margin-top:10px"><label class="f" for="ce-class">Class</label><select id="ce-class"></select></div>
+    <div class="rec-row" style="margin-top:16px;justify-content:space-between">
+      <button class="btn no" id="ce-rm" type="button">Remove from the list</button>
+      <span style="display:flex;gap:8px"><button class="btn" id="ce-cancel" type="button">Cancel</button><button class="btn primary" id="ce-save" type="button">Save</button></span></div>
+  </dialog>
 </section>
 </div>
 
@@ -519,23 +542,41 @@ $('sa-save').onclick=async()=>{$('save-ask').close();
 
 // ===== Classes =====
 async function drawClasses(){await loadRoster();
-  const SK=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג'];
-  $('c-table').innerHTML='<tr><th>Class</th><th title="Dargas this whole class was allowed to skip. They count as passed for every boy in it.">Skipped dargas</th><th>Students</th></tr>'+classes.map(c=>{const list=students.filter(s=>s.class_id===c.id);
-    return `<tr><td><b>${esc(c.name)}</b></td><td style="white-space:nowrap"><span dir="rtl">${(c.skipped_dargas||[]).map(n=>SK[n]).join(', ')||'—'}</span> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-skip="${c.id}" type="button">change</button></td><td>${list.map(s=>`<bdi>${esc(studentLabel(s))}</bdi> <span class="muted">${s.parent_email?esc(s.parent_email):'no parent email'}</span> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-email="${s.id}" type="button">email</button> <button class="btn" style="padding:2px 8px;font-size:.8rem" data-rm="${s.id}" type="button">remove</button>`).join('<br>')||'—'}</td></tr>`;}).join('');}
-// Skipped dargas: a darga the menahel lets a whole class skip counts as passed for every boy in it (new darga letters, e.g. ו ז)
-$('c-table').addEventListener('click',async e=>{const id=e.target.dataset.skip;if(!id)return;const c=classes.find(x=>x.id===id);
-  const SK=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג'];
-  const v=prompt(`Dargas ${c.name} skips, as letters with spaces (e.g. ו ז). Leave empty for none.\nThey count as passed for every boy in this class.`,(c.skipped_dargas||[]).map(n=>SK[n]).join(' '));if(v===null)return;
-  const parts=v.replace(/[,،]/g,' ').split(/\s+/).filter(Boolean),nums=parts.map(p=>/^\d+$/.test(p)?+p:SK.indexOf(p.replace(/[\u0591-\u05C7'"׳״]/g,'')));
-  if(nums.some(n=>!(n>=1&&n<=13))){alert('Use the darga letters א to יג (or numbers 1 to 13), with spaces between them.');return;}
-  const list=[...new Set(nums)].sort((a,b)=>a-b);const r=await sb.from('classes').update({skipped_dargas:list}).eq('id',id);
-  msg(r.error?'Could not save. Run sql/class-skips.sql in Supabase first. ('+r.error.message+')':'Skipped dargas saved ✓');if(!r.error)c.skipped_dargas=list;drawClasses();});
-$('c-table').addEventListener('click',async e=>{const id=e.target.dataset.email;if(!id)return;const st=students.find(x=>x.id===id);
-  const v=prompt(`Parent email for ${studentLabel(st)} (leave empty to remove):`,st.parent_email||'');if(v===null)return;
-  const r=await sb.from('students').update({parent_email:v.trim()||null}).eq('id',id);
-  msg(r.error?'Could not save the email. Run the database update (update-parents.sql) first.':'Parent email saved ✓');drawClasses();});
-$('c-table').onclick=async e=>{const id=e.target.dataset.rm;if(!id)return;if(!confirm('Remove this student from the list? Saved tests stay.'))return;
-  await sb.from('students').update({active:false}).eq('id',id);drawClasses();};
+  {const keep=$('ca-class').value;$('ca-class').innerHTML=classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')+'<option value="new">+ New class…</option>';if(keep)$('ca-class').value=keep;$('ca-newwrap').hidden=$('ca-class').value!=='new';}
+  $('c-lists').innerHTML=classes.map(c=>{const list=students.filter(s=>s.class_id===c.id);
+    return `<div class="card scroll"><h2 style="margin:0 0 8px;font-size:1.05rem">${esc(c.name)} <span class="muted" style="font-weight:400;font-size:.9rem">· ${list.length} boy${list.length===1?"":"s"}</span></h2>
+    <table class="c-list" dir="rtl"><tr><th>שם</th><th>English name</th><th>Parent email</th><th></th></tr>${list.map(s=>`<tr>
+      <td><b>${esc(studentLabel(s))}</b></td><td dir="ltr">${esc(s.name||'')}</td>
+      <td dir="ltr">${s.parent_email?esc(s.parent_email):'<span class="muted">none yet</span>'}</td>
+      <td><button class="btn" style="padding:3px 12px;font-size:.85rem" data-edit="${s.id}" type="button">Edit</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No boys.</td></tr>'}</table></div>`;}).join('')||'<div class="card muted">No classes yet.</div>';}
+{const st=document.createElement('style');st.textContent='.c-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.c-form input,.c-form select{width:100%;box-sizing:border-box}.c-list{width:100%}.c-list th,.c-list td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}.c-list td:last-child,.c-list th:last-child{text-align:left;width:1%}#c-edit input,#c-edit select{width:100%;box-sizing:border-box}';document.head.append(st);}
+$('ca-class').onchange=()=>{$('ca-newwrap').hidden=$('ca-class').value!=='new';if(!$('ca-newwrap').hidden)$('ca-new').focus();};
+$('ca-add').onclick=async()=>{const fhe=$('ca-fhe').value.trim(),lhe=$('ca-lhe').value.trim(),name=$('ca-name').value.trim(),email=$('ca-email').value.trim();
+  if(!fhe||!lhe||!name){alert('Fill in his Hebrew first and last name and his English name.');return;}
+  if(email&&!email.split(/[,;\s]+/).filter(Boolean).every(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))){alert('That parent email does not look right.');return;}
+  let cid=$('ca-class').value;
+  if(cid==='new'){const cn=$('ca-new').value.trim();if(!cn){alert('Type the new class name.');return;}
+    const ex=classes.find(c=>c.name.trim().toLowerCase()===cn.toLowerCase());
+    if(ex)cid=ex.id;else{const r=await sb.from('classes').insert({name:cn}).select().single();if(r.error){alert('Could not add the class: '+r.error.message);return;}classes.push(r.data);cid=r.data.id;}}
+  const same=students.find(x=>x.class_id===cid&&((fhe&&x.first_he===fhe&&(x.last_he||'')===lhe)||(name&&x.name===name)));
+  if(same&&!confirm(`${studentLabel(same)} is already in this class. Add another boy with the same name?`))return;
+  const r=await sb.from('students').insert({class_id:cid,first_he:fhe||null,last_he:lhe||null,name,parent_email:email||null});
+  if(r.error){alert('Could not add him: '+r.error.message);return;}
+  for(const i of['ca-fhe','ca-lhe','ca-name','ca-email','ca-new'])$(i).value='';
+  await drawClasses();$('ca-class').value=cid;$('ca-newwrap').hidden=true;msg(`Added ${[fhe,lhe].filter(Boolean).join(' ')||name} ✓`);$('ca-fhe').focus();};
+let ceId=null;
+$('c-lists').addEventListener('click',e=>{const id=e.target.closest('[data-edit]')?.dataset.edit;if(!id)return;const s=students.find(x=>x.id===id);if(!s)return;ceId=id;
+  $('ce-fhe').value=s.first_he||'';$('ce-lhe').value=s.last_he||'';$('ce-name').value=s.name||'';$('ce-email').value=s.parent_email||'';
+  $('ce-class').innerHTML=classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');$('ce-class').value=s.class_id;$('c-edit').showModal();});
+$('ce-cancel').onclick=()=>$('c-edit').close();
+$('ce-save').onclick=async()=>{const name=$('ce-name').value.trim(),email=$('ce-email').value.trim();
+  if(!name&&!$('ce-fhe').value.trim()){alert('Give the boy a name.');return;}
+  if(email&&!email.split(/[,;\s]+/).filter(Boolean).every(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))){alert('That parent email does not look right.');return;}
+  const row={first_he:$('ce-fhe').value.trim()||null,last_he:$('ce-lhe').value.trim()||null,name:name||null,parent_email:email||null,class_id:$('ce-class').value};
+  const r=await sb.from('students').update(row).eq('id',ceId);
+  if(r.error){alert('Could not save: '+r.error.message);return;}$('c-edit').close();msg('Saved ✓');drawClasses();};
+$('ce-rm').onclick=async()=>{const s=students.find(x=>x.id===ceId);if(!confirm(`Remove ${studentLabel(s)} from the class list? His saved tests stay.`))return;
+  const r=await sb.from('students').update({active:false}).eq('id',ceId);if(r.error){alert('Could not remove: '+r.error.message);return;}$('c-edit').close();msg('Removed from the list');drawClasses();};
 $('c-import').onclick=async()=>{
   const lines=$('c-paste').value.split('\n').map(l=>l.split(/[,\t]/).map(x=>x.trim())).filter(p=>p.length>=2&&p[0]&&p[1]);
   if(!lines.length){msg('Paste lines like: Grade 2A, Moshe K.');return;}
@@ -658,6 +699,6 @@ start();
 <script src="edits.js?v=5"></script>
 <script src="speed.js?v=3"></script>
 <script src="assess.js?v=16"></script>
-<script src="results-v2.js?v=11"></script>
+<script src="results-v2.js?v=12"></script>
 </body>
 </html>
