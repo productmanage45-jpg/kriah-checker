@@ -27,13 +27,17 @@ const css=document.createElement('style');css.textContent=`
 document.head.append(css);
 
 let A=null,loading=null;
-const load=()=>A?Promise.resolve(A):loading||(loading=fetch('assessments.json?v=2').then(r=>{if(!r.ok)throw new Error('assessments.json');return r.json();}).then(j=>A=j).catch(err=>{loading=null;throw err;}));
+const load=()=>A?Promise.resolve(A):loading||(loading=fetch('assessments.json?v=3').then(r=>{if(!r.ok)throw new Error('assessments.json');return r.json();}).then(j=>A=j).catch(err=>{loading=null;throw err;}));
 const testOf=id=>{const m=/^d(\d+)$/.exec(id||'');return m?A.tests['d'+m[1].padStart(2,'0')]:null;};
 const heName=n=>String(testOf('d'+n).name).replace(/[A-Za-z][A-Za-z ]*\(?|\)/g,'').trim();
 const title=(id,round)=>id==='rules'?'כְּלָלִים':`דרגא ${HEB[+id.slice(1)]} · ${heName(+id.slice(1))}`+((round||1)>1?` · פַּעַם ${HEB[round]}`:'');
 
 // What he got wrong: letters and nikud as lists (one entry per mistake), skips
 const unitsOf=(it,ed)=>(ed&&ed[it.n])||it._orig||it.units;   // ed = the boxes that were changed when this test was taken
+// Dec 22: a printed letter wrong only in the letter 3+ times counts at most twice. Returns {lonly:{base:n}, forgiven}
+function letterCap(id,marks,ed){const lonly={},t=testOf(id);let forgiven=0;if(!t||id==='rules')return{lonly,forgiven};
+  t.items.forEach(it=>unitsOf(it,ed).forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(m&&x.kind!=='silent'&&m.l&&!m.n&&!m.m){const b=x.base||(x.t.match(/[\u05D0-\u05EA]/)||[''])[0];lonly[b]=(lonly[b]||0)+1;}}));
+  for(const k in lonly)forgiven+=Math.max(0,lonly[k]-2);return{lonly,forgiven};}
 function mistakes(id,marks,ed){const out={letter:[],nikud:[],skips:0},t=testOf(id);if(!t)return out;
   t.items.forEach(it=>unitsOf(it,ed).forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(!m||x.kind==='silent')return;
     if(m.m){out.skips++;return;}if(m.l)out.letter.push(x.base);if(m.n&&x.v&&VOWEL[x.v])out.nikud.push(VOWEL[x.v][0]);}));
@@ -64,8 +68,12 @@ const NIKUD_DARGA={K:2,P:3,T:5,S:7,SH:8,CHAT:8,CH:9,HI:11,KU:12};
 function topNikud(id,marks,ed){const t=testOf(id),c={};if(!t)return null;
   t.items.forEach(it=>unitsOf(it,ed).forEach((x,i)=>{const m=(marks||{})[it.n+'-'+i];if(!m||x.kind==='silent'||!x.v||!NIKUD_DARGA[x.v])return;if(m.n||m.m){const d=NIKUD_DARGA[x.v];c[d]=(c[d]||0)+1;}}));
   const best=Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0];return best?{darga:+best[0],count:best[1]}:null;}
+// Dec 21: each practice step links straight to its page in practice/dNN.pdf (step → page, from the booklet design)
+const STEP_PAGE={"d01":{"3":2,"4":2,"5":3},"d02":{"1":1,"2":2,"3":2,"4":2,"5":3},"d03":{"1":1,"2":2,"3":2,"4":2,"5":3,"6":3},"d04":{"1":1,"2":1,"3":1,"4":2,"5":2,"6":2},"d05":{"1":1,"2":2,"3":2,"4":2,"5":3,"6":3,"7":3},"d06":{"1":1,"2":1,"3":1,"4":2,"5":2,"6":2},"d07":{"1":1,"2":2,"3":2,"4":2,"5":3,"6":3,"7":4},"d08":{"1":1,"2":2,"3":2,"4":3,"6":3,"7":4},"d09":{"1":1,"2":2,"3":2,"4":2,"5":3,"6":3,"7":4,"8":4},"d10":{"1":1,"2":1,"3":1,"4":2,"5":2,"6":2},"d11":{"1":1,"2":2,"3":2,"4":2,"5":3,"6":3,"7":4},"d12":{"1":1,"2":2,"3":2,"4":2,"5":3,"6":3,"7":4}};
+function stepLink(t,step){const b=booklet(t);if(!b)return null;const pages=STEP_PAGE['d'+String(b.darga).padStart(2,'0')]||{},s=parseInt(String(step),10);
+  let pg=1;for(const k in pages)if(+k<=s)pg=Math.max(pg,pages[k]);return `${b.file}#page=${pg}`;}
 function booklet(t){if(!t||t.na||t.test==='rules'||t.color==='green')return null;const n=+String(t.test).slice(1);if(!(n>=1))return null;
   let d=n,count=null;if(n===13){if((t.round||1)>1)return null;const top=topNikud(t.test,t.marks,t.edits);if(!top)return null;d=top.darga;count=top.count;}
   if(d>12)return null;return{darga:d,grand:n===13,count,file:`practice/d${String(d).padStart(2,'0')}.pdf`,name:heName(d),heb:HEB[d]};}
-window.KV={rcode,segsOf,wordOf,load,get A(){return A;},HEB,VOWEL,title,heName,mistakes,rulesOf,html,topNikud,booklet};
+window.KV={stepLink,letterCap,rcode,segsOf,wordOf,load,get A(){return A;},HEB,VOWEL,title,heName,mistakes,rulesOf,html,topNikud,booklet};
 })();

@@ -22,17 +22,22 @@ function convert(rows){
   return{passed,marks};}
 // rows = one boy's rows from tests_v2: green or yellow on any try passes; rounds ב–ד of the grand test never count.
 // An NA row (not tested / could not be tested) never passes and never hides a real result.
-function fromNew(rows){const passed=new Set(),marks={};
-  for(const t of [...(rows||[])].sort((a,b)=>when(a)<when(b)?-1:1)){const m=/^d(\d+)$/.exec(t.test);if(!m||(t.round||1)!==1)continue;
-    const n=+m[1];if(t.na){if(!marks[n])marks[n]={color:'na',na:true,isNew:true,t};continue;}
-    if(ok(t.color))passed.add(n);if(!marks[n]||marks[n].na||!ok(marks[n].color)||ok(t.color))marks[n]={color:t.color,pct:t.pct,isNew:true,t};}
+// Dec 21 decision: the NEWEST result on a darga counts (an old pass followed by a new red = red). Approved results win over
+// ones still waiting; a waiting result counts only while the darga has no approved one. NA never replaces a result.
+function fromNew(rows){const passed=new Set(),marks={},by={};
+  for(const t of [...(rows||[])].filter(t=>t.status!=='training').sort((a,b)=>when(a)<when(b)?-1:1)){const m=/^d(\d+)$/.exec(t.test);if(!m||(t.round||1)!==1)continue;(by[+m[1]]=by[+m[1]]||[]).push(t);}
+  for(const n in by){const all=by[n],appr=all.filter(t=>t.status==='approved'),use=(appr.length?appr:all).filter(t=>!t.na),last=use[use.length-1];
+    if(!last){marks[n]={color:'na',na:true,isNew:true,t:all[all.length-1]};continue;}
+    marks[n]={color:last.color,pct:last.pct,isNew:true,t:last};if(ok(last.color))passed.add(+n);}
   return{passed,marks};}
 // Dargas a whole class was allowed to skip (classes.skipped_dargas, set by an admin in Classes). They count as passed for every boy in it.
 function skipsOf(classId){const list=typeof classes!=='undefined'?classes:(window.KO_CLASSES||[]);
   const c=classId&&list.find(x=>x.id===classId);return (c?.skipped_dargas||[]).map(Number).filter(n=>n>=1&&n<=13);}
 // The first darga he has not passed (14 = finished all 13)
 function holding(passed){let n=1;while(n<=13&&passed.has(n))n++;return n;}
-function boy(oldRows,newRows,classId){const o=convert(oldRows),v=fromNew(newRows),passed=new Set([...o.passed,...v.passed]),skip={};
+function boy(oldRows,newRows,classId){const o=convert(oldRows),v=fromNew(newRows),skip={};
+  // a darga with a new result is decided by it; the old system's mark stays in his history (o.marks) but no longer counts
+  const passed=new Set([...[...o.passed].filter(n=>!v.marks[n]||v.marks[n].na),...v.passed]);
   for(const n of skipsOf(classId))if(!passed.has(n)){passed.add(n);skip[n]={color:'green',res:null,skip:true};}
   const marks={...skip,...o.marks,...v.marks};for(const n in skip)if(marks[n].na)marks[n]=skip[n];
   return{old:o,now:v,passed,marks,skipped:Object.keys(skip).map(Number),hold:holding(passed)};}

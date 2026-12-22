@@ -14,13 +14,27 @@ function mkLevels(){LEVELS=Array.from({length:13},(_,i)=>({id:'n'+(i+1),num:i+1,
     .concat([{id:'nrules',test:'rules',round:1,title:'כְּלָלִים',d:'Rules test'}]);NUMBERED=LEVELS.filter(l=>l.num&&l.round===1);}
 // The message slot for a result: grand-test rounds ב–ד without their own messages use darga יג's
 const levelIdOf=t=>t.test==='rules'?'nrules':t.test==='d13'&&(t.round||1)>1?'n13r'+t.round:'n'+(+t.test.slice(1));
-const msgsFor=id=>T[id]||(/^n13r/.test(id)&&T.n13)||tpl(id);
+// Dec 21: one SHARED set of messages ('nall') for every darga, with {description} from one line per darga.
+// A darga can still have its own messages (its own row wins). Rounds ב–ד of the grand test fall back to יג's own, then the shared set.
+const SHARED='nall';
+const msgsFor=id=>T[id]||(/^n13r/.test(id)&&T.n13)||T[SHARED]||tpl(id);
+const DESC_DEFAULT={n1:'אַלֶף-בֵּית (the Alef-Beis)',n2:'אוֹתִיּוֹת עם קָמַץ (Oisiyos with Komatz)',n3:'אוֹתִיּוֹת עם קָמַץ וּפַתָּח (Oisiyos with Komatz and Patach)',
+  n4:'מִילִּים עם קָמַץ וּפַתָּח (Milim with Komatz and Patach)',n5:'מִילִּים עם קָמַץ – צֵירֶה, שְׁתֵּי הֲבָרוֹת (Milim with Komatz through Tzeirei, two syllables)',
+  n6:'מִילִּים עם קָמַץ – צֵירֶה, שָׁלֹשׁ הֲבָרוֹת (Milim with Komatz through Tzeirei, three syllables)',n7:'מִילִּים עם קָמַץ – סֶגוֹל (Milim with Komatz through Segol)',
+  n8:'מִילִּים עם שְׁבָא נָע בִּתְחִלַּת הַמִּלָּה (Milim with a Sheva Na at the beginning of the word)',n9:'מִילִּים עם קָמַץ – חוֹלָם (Milim with Komatz through Cholam)',
+  n10:'מִילִּים עם שְׁבָא נָח (Milim with a silent Sheva)',n11:'מִילִּים עם קָמַץ – חִירִיק (Milim with Komatz through Chirik)',
+  n12:'מִילִּים עם קָמַץ – קֻבּוּץ וְשׁוּרֻק (Milim with Komatz through Kubutz and Shuruk)',n13:'מִבְחַן סִיּוּם: מִילִּים עם כָּל הַנְּקֻדּוֹת (Grand Test: Milim with all the nekudos)',
+  nrules:'מִבְחַן כְּלָלִים (Kriah Rules Test)'};
+const descKey=id=>/^n13r/.test(id)?'n13':id;
+const descOf=id=>{const k=descKey(id);return (S.descriptions&&S.descriptions[k])||DESC_DEFAULT[k]||'';};
+// The school year starts on Aug 1: a boy's first LIVE email after that starts with the long introduction (S.first_intro)
+const yearStart=()=>{const d=new Date(),y=d.getMonth()>=7?d.getFullYear():d.getFullYear()-1;return new Date(y,7,1).toISOString();};
 // The school's Google OAuth Client ID (not a secret). Empty = no "Send" button; copy into Gmail instead.
 const GOOGLE_CLIENT_ID=window.KRIAH_GOOGLE_CLIENT_ID||'';
 // Progress rules from the old system: א and ב count as passed for everyone; ה is not tested on its own (it passes with ד).
 const ASSUMED_PASSED=['l1','l2'],FOLLOWS_PREVIOUS={l5:'l4'};
 const COLORS=[['green','🟢 Green message','Mastered'],['yellow','🟡 Yellow message','Approaching'],['red','🔴 Red message','Needs reinforcement'],['na','🟠 Not tested message','Not tested']];
-const PLACEHOLDERS='{first} {last} {student} {hename} {class} {melamed} {darga} {hdate} {score} {max} {percent} {fluency} {classfluency} {time} {classtime}';
+const PLACEHOLDERS='{first} {last} {student} {hename} {class} {melamed} {darga} {description} {hdate} {score} {max} {percent} {fluency} {classfluency} {time} {classtime} {speed}';
 
 let S=null,T={},tests=[],logRows=[],items=[],tab='send';
 
@@ -103,7 +117,7 @@ function resultHtml(it){const t=it.test,v=it.vars,k=it.klass;if(!t)return '';con
     if(t.secs)h+=`<div>Reading time: <b>${mmss(t.secs)}</b>${k.secs?` · class average ${mmss(k.secs)}`:''}</div>`;}
   if(!rules&&window.KS){const c=KS.chips(t);if(c)h+=`<div style="margin-top:4px">${c}</div>`;}
   const steps=[...new Set((t.practice||[]).filter(p=>p&&p.step).map(p=>p.step))];
-  if(!rules&&!later&&it.color!=='green'&&steps.length)h+=`<div>To practice: booklet step${steps.length>1?'s':''} ${esc(steps.join(', '))}</div>`;
+  if(!rules&&!later&&it.color!=='green'&&steps.length)h+=`<div>To practice: booklet step${steps.length>1?'s':''} ${steps.map(s=>{const l=KV.stepLink({...t,color:it.color},s);return l?`<a href="${esc(new URL(l,location.href).href)}">${esc(s)}</a>`:esc(s);}).join(', ')}</div>`;
   if(rules){const miss=KV.rulesOf(t.marks,t.edits).filter(x=>x.n<3);if(miss.length)h+=`<div>Rules to practice: <span dir="rtl">${miss.map(x=>esc(x.r.heb)).join(' · ')}</span></div>`;}
   return `<div style="border:1px solid #d0d7de;border-radius:8px;padding:10px 14px;margin:14px 0;font-size:15px;line-height:1.7">${h}</div>`;}
 function emailHtml(it,note){
@@ -112,12 +126,13 @@ function emailHtml(it,note){
   if(S.test_mode)h+=`<div style="background:#fff4ce;border:1px solid #e0b600;padding:8px 10px;margin-bottom:14px;font-size:13px"><b>TEST EMAIL.</b> In live mode this would go to: ${esc(it.liveTo||'(no parent email yet)')}${S.cc_melamed?` &nbsp;·&nbsp; CC: ${esc(it.liveCc||'(no melamed email yet)')}`:''}</div>`;
   h+=`<div style="border-bottom:3px solid #1f3864;padding-bottom:8px;margin-bottom:16px"><div style="font-size:20px;font-weight:bold;color:#1f3864">Kriah Report – <span dir="rtl">${esc(v.hename||v.student)}</span></div>
 <div style="font-size:13px;color:#555;margin-top:4px">${[v.class,v.melamed?'כיתת '+v.melamed:'',it.test?KV.title(it.test.test,it.test.round):v.darga,v.hdate].filter(x=>String(x||'').trim()).map(x=>`<span dir="rtl">${esc(x)}</span>`).join(' &nbsp;·&nbsp; ')}</div></div>`;
+  if(it.firstOfYear&&S.first_intro)h+=`<p>${fill(S.first_intro,v)}</p>`;
   if(S.intro)h+=`<p>${fill(S.intro,v)}</p>`;
-  if(msgHtml)h+=`<p>${fill(msgHtml,v)}</p>`;
-  // Speed message (Dec 21 spec): the same for every darga, under the accuracy message; left out when accuracy is red
-  {const t0=it.test,sp=window.KS&&t0&&!t0.na?KS.color(t0):null;
-   if(sp&&sp!=='none'&&it.color!=='red'){const bm={green:'Fluent',yellow:'Approaching Benchmark',red:'Needs Support'}[sp],sn=KS.SET[{green:'noteGreen',yellow:'noteYellow',red:'noteRed'}[sp]]||'';
-     h+=`<p><b>Fluency: ${t0.fluency} sounds per minute — Benchmark: ${bm}</b>${sn?'<br>'+fill(nl2br(sn),v):''}</p>`;}}
+  // Speed message (Dec 21): goes where the message has {speed} (under the score line), only when accuracy is green or yellow.
+  // A message without {speed} gets it right after the message.
+  const sp=speedHtml(it);
+  if(msgHtml){const parts=String(msgHtml).split(/\{speed\}/i);h+=`<p>${parts.map(x=>fill(x,v)).join(sp?`</p><p>${sp}</p><p>`:'')}</p>`.replace(/<p>(\s|<br>)*<\/p>/g,'');if(parts.length<2&&sp)h+=`<p>${sp}</p>`;}
+  else if(sp)h+=`<p>${sp}</p>`;
   if(note)h+=`<p>${nl2br(note)}</p>`;
   h+=resultHtml(it);
   h+=`<div style="margin:16px 0">${it.url?`<a href="${esc(it.url)}" style="display:inline-block;padding:10px 16px;background:#1f3864;color:#fff;border-radius:6px;text-decoration:none;font-size:15px">See his test and how he is doing</a>`:'<span style="color:#888;font-size:13px">[A button to his results page is added when the email is sent]</span>'}</div>`;
@@ -127,6 +142,12 @@ function emailHtml(it,note){
   h+=attachHtml(t.attachments);
   if(S.signature)h+=`<p style="margin-top:18px">${fill(S.signature,{})}</p>`;
   return h+'</div>';}
+// The speed message: KS.SET.noteGreen / noteYellow / noteRed (Boys to watch → Speed settings). First line is the bold "Fluency: …" line.
+function speedHtml(it){const t0=it.test;if(!window.KS||!t0||t0.na||t0.test==='rules'||(t0.round||1)>1||!(it.color==='green'||it.color==='yellow'))return '';
+  const sp=KS.color(t0);if(!sp||sp==='none')return '';
+  const bm={green:'Benchmark: Fluent',yellow:'Approaching Benchmark',red:'Needs Support'}[sp];
+  const note=String(KS.SET[{green:'noteGreen',yellow:'noteYellow',red:'noteRed'}[sp]]||'').trim()||`Fluency: {fluency} sounds per minute — ${bm}`;
+  const[head,...rest]=note.split(/\r?\n/);return `<b>${fill(esc(head),it.vars)}</b>${rest.length?'<br>'+fill(nl2br(rest.join('\n')),it.vars):''}`;}
 // The practice PDFs for a yellow or red result: that darga's pages, or the pages of the rules he missed
 function practiceFiles(it){const t=it.test;if(!t||it.color==='green'||(t.round||1)>1)return [];
   if(t.test==='rules')return KV.rulesOf(t.marks,t.edits).map((x,i)=>({...x,i})).filter(x=>x.n<3).map(x=>[`practice/r${String(x.i+1).padStart(2,'0')}.pdf`,`Rule ${x.r.heb}`]);
@@ -214,11 +235,14 @@ function drawSettings(){
 // ---- Messages tab ----
 let msgLevel=null;
 function drawMessages(){
-  msgLevel=msgLevel||NUMBERED.find(l=>T[l.id])?.id||'n1';
-  const t=tpl(msgLevel);
-  const opts=LEVELS.map(l=>`<option value="${l.id}" ${l.id===msgLevel?'selected':''}>${esc(dargaLabel(l))}${T[l.id]?' ✓':''}</option>`).join('');
+  msgLevel=msgLevel||SHARED;const shared=msgLevel===SHARED;
+  const t=T[msgLevel]||tpl(msgLevel);
+  const opts=`<option value="${SHARED}" ${shared?'selected':''}>★ Shared messages (every darga without its own)${T[SHARED]?' ✓':''}</option>`+LEVELS.map(l=>`<option value="${l.id}" ${l.id===msgLevel?'selected':''}>${esc(dargaLabel(l))}${T[l.id]?' ✓':''}</option>`).join('');
   $('em-body').innerHTML=`<div class="row"><div><label class="f" for="em-lvl">Darga</label><select id="em-lvl">${opts}</select></div>
       <div><label class="f" for="em-copy">Start from another darga's messages</label><select id="em-copy"><option value="">—</option>${LEVELS.filter(l=>T[l.id]&&l.id!==msgLevel).map(l=>`<option value="${l.id}">${esc(dargaName(l))}</option>`).join('')}</select></div></div>
+    ${shared?`<p style="background:#eef6ff;padding:6px 10px;border-radius:8px">These messages go to every darga that has no messages of its own. <b>{description}</b> is filled from the line for that darga below. Put <b>{speed}</b> where the speed message goes (it is left out when accuracy is red).</p>`:
+      T[msgLevel]?`<p style="background:var(--yel-bg);color:var(--yel);padding:6px 10px;border-radius:8px">This darga has its own messages, so the shared messages are not used for it. <button class="btn" id="em-unown" type="button">Use the shared messages instead</button></p>`:
+      `<p class="muted">This darga uses the shared messages. Write here only to give it its own.</p>`}
     ${/^n13r/.test(msgLevel)&&!T[msgLevel]?'<p style="background:var(--yel-bg);color:var(--yel);padding:6px 10px;border-radius:8px">No messages of its own yet: this round uses darga יג\'s messages. Write here to give it its own.</p>':''}
     <p class="muted">Each boy gets the message for the color of his latest <b>approved</b> test on this darga (the color comes from the test itself). Placeholders: ${PLACEHOLDERS}. <b>{score}</b> = sounds read correctly, <b>{max}</b> = sounds on the test, <b>{fluency}</b> = his correct sounds a minute, <b>{classfluency}</b> = his class's average.</p>
     <div class="row" hidden><div><label class="f" for="em-gmin">Green from (% correct)</label><input id="em-gmin" type="number" min="0" max="100" value="${t.green_min}" style="width:7em"></div>
@@ -228,7 +252,17 @@ function drawMessages(){
     <label class="f" for="em-att" style="margin-top:16px">📎 Attachment links (one per line, e.g. a Google Drive link to the assessment sheet)</label>
     <textarea id="em-att" rows="3" style="width:100%">${esc(t.attachments||'')}</textarea>
     <p class="muted" style="margin:2px 0 0">They appear as buttons in the email. Make sure each file is shared as "Anyone with the link can view".</p>
-    <p style="margin-top:16px"><button class="btn primary" id="em-save" type="button">Save messages</button></p>`;
+    <p style="margin-top:16px"><button class="btn primary" id="em-save" type="button">Save messages</button></p>
+    ${shared?`<div class="card" style="margin-top:18px"><h3 style="margin-top:0">Descriptions ({description})</h3>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center">${[...NUMBERED,byId('nrules')].map(l=>`<label for="ds-${l.id}">${esc(l.num?'Darga '+l.num:'Rules')}</label><input id="ds-${l.id}" data-desc="${l.id}" dir="auto" value="${esc(descOf(l.id))}" style="width:100%">`).join('')}</div>
+      <p class="muted" style="margin:4px 0 0">The grand-test rounds use darga 13's line.</p>
+      <h3>First email of the school year</h3><p class="muted" style="margin:0 0 4px">A boy's first email after Aug 1 starts with this introduction.</p>${editor('em-first',S.first_intro||'')}
+      <p><button class="btn primary" id="em-dsave" type="button">Save descriptions and introduction</button></p></div>`:''}`;
+  if($('em-unown'))$('em-unown').onclick=async()=>{if(!confirm('Delete this darga\'s own messages? It will use the shared messages.'))return;
+    const r=await sb.from('email_templates').delete().eq('level_id',msgLevel);if(r.error){msg('Could not remove them.');return;}delete T[msgLevel];msg('This darga now uses the shared messages ✓');drawMessages();};
+  if($('em-dsave'))$('em-dsave').onclick=async()=>{const d={};document.querySelectorAll('[data-desc]').forEach(i=>{if(i.value.trim())d[i.dataset.desc]=i.value.trim();});
+    const r=await sb.from('email_settings').update({descriptions:d,first_intro:edVal('em-first')||null}).eq('id',1);
+    if(r.error){msg(/descriptions|first_intro/.test(r.error.message||'')?'Run sql/email-system.sql (Dec 21 part) in Supabase first.':'Could not save.');return;}S.descriptions=d;S.first_intro=edVal('em-first')||null;msg('Saved ✓');};
   const cut=()=>{const g=+$('em-gmin').value,y=+$('em-ymin').value;$('em-cut').textContent=`On a 20-word test: green ${Math.ceil(g/5)}+, yellow ${Math.ceil(y/5)}–${Math.ceil(g/5)-1}, red ${Math.ceil(y/5)-1} or less`;};
   $('em-gmin').oninput=$('em-ymin').oninput=cut;cut();
   $('em-lvl').onchange=()=>{msgLevel=$('em-lvl').value;drawMessages();};
@@ -239,7 +273,7 @@ function drawMessages(){
     if(!(g>y&&y>0&&g<=100)){msg('Green must be higher than yellow, and both between 1 and 100.');return;}
     const row={level_id:msgLevel,green_min:g,yellow_min:y,attachments:$('em-att').value.trim()||null,updated_at:new Date().toISOString(),updated_by:await whoAmI()};
     for(const[k]of COLORS)row[k]=edVal('em-'+k)||null;
-    const r=await sb.from('email_templates').upsert(row);msg(r.error?'Could not save the messages.':`Messages for ${dargaName(byId(msgLevel))} saved ✓`);if(!r.error){T[msgLevel]=row;}};}
+    const r=await sb.from('email_templates').upsert(row);msg(r.error?'Could not save the messages.':`Messages for ${msgLevel===SHARED?'every darga (shared)':dargaName(byId(msgLevel))} saved ✓`);if(!r.error){T[msgLevel]=row;}};}
 
 // ---- Parents tab ----
 const norm=s=>String(s||'').replace(/[‎‏‪-‮]/g,'').replace(/[֑-ׇ]/g,'').replace(/[׳'"`]/g,'').replace(/[\s\-–־]+/g,' ').trim().toLowerCase();
@@ -298,6 +332,8 @@ async function buildItems(levelId,classIds){if(window.KS)await KS.load();
   news.sort((a,b)=>a.created_at<b.created_at?-1:1);
   const lg=await sb.from('email_log').select('student_id,sent_at,mode,sent_to').eq('level_id',sendLevel).eq('status','Sent').order('sent_at',{ascending:true});
   logRows=lg.data||[];
+  const yr=await sb.from('email_log').select('student_id').eq('status','Sent').eq('mode','LIVE').gte('sent_at',yearStart()).in('student_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']);
+  const hadEmail=new Set((yr.data||[]).map(x=>x.student_id));
   const onThis=x=>x.test===level.test&&(x.round||1)===(level.round||1);
   // the class on this darga: each boy's latest approved try; averages, rank and time only with 3 or more boys (spec)
   const klass={};for(const c of sendClasses){const last={};for(const x of news)if(x.class_id===c&&onThis(x)&&x.status==='approved'&&!x.na)last[x.student_id]=x;
@@ -310,14 +346,14 @@ async function buildItems(levelId,classIds){if(window.KS)await KS.load();
     const{first,last}=splitName(s.name),liveTo=realEmails(s.parent_email).join(', '),liveCc=S.cc_melamed?realEmails(c?.melamed_email).join(', '):'';
     const k0=klass[s.class_id]||{},k={...k0,of:k0.fl?k0.all.length:0,faster:test?.fluency?k0.all.filter(f=>f>test.fluency).length:0};
     const prevRound=test&&level.round>1?news.filter(x=>x.student_id===s.id&&x.test==='d13'&&(x.round||1)<level.round&&x.status==='approved'&&!x.na).pop()||null:null;
-    const vars={first:first||s.name,last,student:s.name,hename:studentLabel(s),class:c?.name||'',melamed:c?.melamed||'',darga:dargaName(level),hdate:test?hebDate(test.created_at):'',score:sc?sc.correct:'',max:sc?sc.total:'',percent:test?test.pct:'',fluency:test?.fluency||'',classfluency:k.fl,time:test?mmss(test.secs):'',classtime:mmss(k.secs)};
+    const vars={first:first||s.name,last,student:s.name,hename:studentLabel(s),class:c?.name||'',melamed:c?.melamed||'',darga:dargaName(level),description:descOf(level.id),hdate:test?hebDate(test.created_at):'',score:sc?sc.correct:'',max:sc?sc.total:'',percent:test?test.pct:'',fluency:test?.fluency||'',classfluency:k.fl,time:test?mmss(test.secs):'',classtime:mmss(k.secs)};
     const sent=logRows.filter(x=>x.student_id===s.id&&(x.mode==='LIVE'||S.test_mode)).pop();
     const b=KO.boy(olds.filter(x=>x.student_id===s.id),news.filter(x=>x.student_id===s.id&&x.status==='approved'),s.class_id);
     let reason='';if(waiting)reason='Newest test is waiting for approval';
     else if(!t[color])reason=`No ${color==='na'?'"not tested"':color} message for this darga yet`;
     else if(!S.test_mode&&!liveTo)reason='No parent email';
     else if(S.test_mode&&!emailsIn(S.test_recipient).length)reason='No test recipient in Settings';
-    return{s,c,level,test,sc,color,vars,klass:k,prevRound,liveTo,liveCc,reason,sent,approvedNews:news.filter(x=>x.student_id===s.id&&x.status==='approved'),olds:olds.filter(x=>x.student_id===s.id),
+    return{s,c,level,test,sc,color,vars,klass:k,prevRound,liveTo,liveCc,reason,sent,firstOfYear:!hadEmail.has(s.id),approvedNews:news.filter(x=>x.student_id===s.id&&x.status==='approved'),olds:olds.filter(x=>x.student_id===s.id),
       progress:{current:Math.min(b.hold,14)-1,done:b.passed.size,total:13},pick:!reason&&color!=='na'&&!sent};});
   return items;}
 // The parent page (share.html): approved results only, made when the email is sent or copied

@@ -33,7 +33,7 @@ async function printTest(id){
   if(id==='rules'){window.open('paper/rules.pdf','_blank');return;}
   const w=window.open('','_blank');if(!w){msg('Allow pop-ups for this site to print.');return;}
   await load();const ed=forTest(id);
-  const html=await (await fetch(`paper/${pad(id)}.html?v=2`)).text();
+  const html=await (await fetch(`paper/${pad(id)}.html?v=3`)).text();
   const doc=new DOMParser().parseFromString(html,'text/html');
   for(const el of doc.querySelectorAll('[data-n]')){const us=ed[el.dataset.n];if(us)el.textContent=text(us);}
   const base=new URL('paper/',location.href).href;

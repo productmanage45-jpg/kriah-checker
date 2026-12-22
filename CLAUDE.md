@@ -45,3 +45,5 @@ Read the relevant handoff section before porting a feature. Rules to port exactl
 - Use **כיתה**, never שכבה.
 - Don't make teachers fight Google multi-account sign-in. Old `?k=<token>` class links should keep working or redirect.
 - Commit/push only when the user asks.
+
+- Dec 21–22 (Greenfeld): newest result on a darga counts (`KO.fromNew`/`KO.boy`: approved beats waiting; an old-system pass is overridden by any new result). Repeated letter mistakes: a letter wrong only in the letter zone 3+ times counts twice (`score()` in assess.js, `KV.letterCap`); raw marks saved unchanged. Practice steps link to their booklet page (`KV.stepLink`). Parent emails: shared message set `nall` with `{description}` (email_settings.descriptions) and `{speed}`; a darga's own row overrides it; a boy's first LIVE email after Aug 1 starts with email_settings.first_intro. `paper/placement.pdf` = the quick placement check.

@@ -115,6 +115,10 @@ function score(){const t=T(),C=t.cfg,s=secs();
   const parts=PARTS.map(([p,badge,cols])=>{const its=t.items.filter(x=>x.part===p);let pt=0,po=0;
     const items=its.map(it=>{const st=itemState(it);pt+=st.total;po+=st.ok;if(st.ok===st.total){itemsOk++;if(p==='A')aItemsOk++;}return{it,bad:st.ok<st.total};});
     tot+=pt;ok+=po;partRows.push({badge,po,pt});return{badge,cols,items};});
+  // Dec 22: the same printed letter wrong only in the letter (top tap) 3+ times counts at most twice (grouped by base,
+  // so shin and sin are one letter). Nikud mistakes, skips and units with both mistakes always count. Raw marks are saved unchanged.
+  const lonly={};t.items.forEach(it=>it.units.forEach((u,i)=>{const mk=S.marks[it.n+'-'+i]||{};if(u.kind!=='silent'&&mk.l&&!mk.n&&!mk.m){const b=u.base||(u.t.match(/[\u05D0-\u05EA]/)||[''])[0];lonly[b]=(lonly[b]||0)+1;}}));
+  let forgiven=0;for(const k in lonly)forgiven+=Math.max(0,lonly[k]-2);ok+=forgiven;
   const acc=tot?ok/tot:0;
   let color='red';if(acc>=.95&&aItemsOk>=C.aMin)color='green';else if(acc>=.85)color='yellow';
   const navy=!!C.rounds&&S.round>1;
@@ -129,7 +133,7 @@ function score(){const t=T(),C=t.cfg,s=secs();
   C.rules.forEach(r=>{if(r.part===C.mixPart&&C.confused)Object.keys(confused).forEach(v=>practice.push({step:C.confused,g:'ב'+GLYPH[C.NEW]+'  ב'+GLYPH[v]}));
     if(pErr[r.part]>=r.min)practice.push({step:r.step,g:r.g});});
   const fl=s>5?Math.round(ok/(s/60)):0;
-  return{t,C,parts,partRows,tot,ok,itemsOk,acc,pct:Math.round(acc*100),color,navy,le,ne,skips,
+  return{t,C,parts,partRows,tot,ok,itemsOk,acc,lonly,forgiven,pct:Math.round(acc*100),color,navy,le,ne,skips,
     lPct:lTot?Math.round(100*lOk/lTot):null,nPct:nTot?Math.round(100*nOk/nTot):null,practice,fl,secs:s};}
 function rulesScore(){const R=A.rules.rules;let known=0;
   const per=R.map((r,ri)=>{const oks=r.items.map((it,ii)=>it.every((w,wi)=>w.segments.every((sg,si)=>!sg.rule||!S.marks[`${ri}-${ii}-${wi}-${si}`])));
@@ -194,11 +198,11 @@ function resultsDarga(R,col,soft){const C=R.C,ico=(d)=>`<svg width="22" height="
     <div style="display:flex;flex-direction:column;align-items:center">${ico('<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>')}<span class="en" style="font-size:18px;font-weight:700;direction:ltr">${R.fl?R.fl+'/min':'–'}</span></div></div>${window.KS&&!S.saved?(()=>{const c=KS.chips({test:S.test,round:S.round,fluency:R.fl,color:R.navy?null:R.color});return c?`<div style="display:flex;flex-direction:column;gap:4px;align-items:center;font-size:15px;margin-top:4px">${c.split('</span> ').join('</span><br>')}</div>`:'';})():''}</div>
     <div style="flex:1;display:flex;flex-direction:column;gap:10px">${R.partRows.map(r=>`<div style="display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:12px 14px"><span class="he" style="min-width:30px;color:#cdd4de;font-size:24px;line-height:1">${r.badge}</span><div style="flex:1;height:12px;border-radius:6px;background:#e5e7eb;overflow:hidden"><div style="width:${r.pt?Math.round(100*r.po/r.pt):0}%;height:100%;background:#1e3a5f;border-radius:6px"></div></div><span class="en" style="font-size:17px;font-weight:700;color:#1e3a5f;min-width:60px;text-align:left;direction:ltr">${r.po} / ${r.pt}</span></div>`).join('')}</div></div>
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
-    <div style="background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="he" style="font-size:18px;color:#c2410c">אוֹתִיּוֹת</span><span class="en" style="font-size:24px;font-weight:700;color:#c2410c;direction:ltr">${R.lPct??'–'}%</span></div><div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(R.le).map(([k,c])=>chip('#fff1e6','#9a3412',k,c)).join('')}</div></div>
+    <div style="background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="he" style="font-size:18px;color:#c2410c">אוֹתִיּוֹת</span><span class="en" style="font-size:24px;font-weight:700;color:#c2410c;direction:ltr">${R.lPct??'–'}%</span></div><div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(R.le).map(([k,c])=>chip('#fff1e6','#9a3412',k,(R.lonly[k]||0)>2?`${c} (counted 2)`:c)).join('')}</div>${R.forgiven?`<div class="en" style="font-size:12px;color:#9a3412">Repeated letter mistakes counted at most twice: ${R.forgiven} not counted again</div>`:''}</div>
     <div style="background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="he" style="font-size:18px;color:#1d4ed8">נְקוּדוֹת</span><span class="en" style="font-size:24px;font-weight:700;color:#1d4ed8;direction:ltr">${R.nPct==null?'–':R.nPct+'%'}</span></div><div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(R.ne).map(([k,c])=>chip('#eaf1ff','#1e40af','ב'+GLYPH[k],c)).join('')}</div></div>
     <div style="background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px"><span class="he" style="font-size:18px;color:#4b5563">דִלּוּג</span><span class="en" style="font-size:30px;font-weight:700;color:#4b5563">${R.skips}</span></div></div>
   <div style="background:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:8px">${ico('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/>')}<span class="he" style="font-size:18px;color:#1e3a5f">תִּרְגּוּל</span><span style="flex:1"></span>${(b=>b?`<a class="en" href="${b.file}" target="_blank" rel="noopener" style="font-size:14px;color:#1e3a5f">${b.grand?`<span class="he">${e(b.name)}</span> booklet, the nikud he missed most (PDF)`:'Practice pages for this darga (PDF)'}</a>`:'')(R.practice.length?KV.booklet({test:S.test,round:S.test==='d13'?S.round:1,marks:S.marks,edits:window.KE?KE.forTest(S.test):null,color:R.color}):null)}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:10px">${R.practice.length?R.practice.map(p=>`<span style="display:inline-flex;align-items:center;gap:8px;border:1.5px solid #c9d2de;border-radius:12px;padding:6px 12px"><span class="en" style="display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:#1e3a5f;color:#fff;font-size:14px;font-weight:700;direction:ltr">${e(p.step)}</span><span class="he" style="font-size:24px">${e(p.g)}</span></span>`).join(''):'<span class="en" style="color:#6b7280">Nothing extra to practice.</span>'}</div></div>`;
+    <div style="display:flex;flex-wrap:wrap;gap:10px">${R.practice.length?R.practice.map(p=>`<a ${(h=>h?`href="${h}" target="_blank" rel="noopener"`:'')(KV.stepLink({test:S.test,round:S.test==='d13'?S.round:1,marks:S.marks,edits:window.KE?KE.forTest(S.test):null,color:R.color},p.step))} style="display:inline-flex;align-items:center;gap:8px;border:1.5px solid #c9d2de;border-radius:12px;padding:6px 12px;color:inherit;text-decoration:none"><span class="en" style="display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:#1e3a5f;color:#fff;font-size:14px;font-weight:700;direction:ltr">${e(p.step)}</span><span class="he" style="font-size:24px">${e(p.g)}</span></a>`).join(''):'<span class="en" style="color:#6b7280">Nothing extra to practice.</span>'}</div></div>`;
   h+=classCard(R.fl)+progressCard(R.fl);
   h+=`<div style="margin-top:auto;display:flex;gap:12px;align-items:center">
     <button data-act="back" style="height:52px;padding:0 22px;border-radius:12px;border:1.5px solid #c9d2de;background:#fff"><span class="he" style="font-size:19px;color:#374151">חֲזָרָה</span></button>
@@ -274,7 +278,7 @@ async function loadClass(){S.cls=[];S.hist=[];if(!sb)return;const sid=$('t-stude
 let holdReq=0;
 async function refreshHold(){if(!sb||!A)return;const sid=$('t-student').value,sel=$('ka-test'),req=++holdReq;S.passed=new Set();S.oldPassed=new Set();S.skipped=new Set();S.holdN=1;S.holdErr=false;
   if(sid&&sid!=='training'){
-    const[r,o]=await Promise.all([sb.from('tests_v2').select('test,color,round,pct,created_at,na').eq('student_id',sid),sb.from('tests').select(KO.COLS).eq('student_id',sid)]);
+    const[r,o]=await Promise.all([sb.from('tests_v2').select('test,color,round,pct,created_at,na,status').eq('student_id',sid),sb.from('tests').select(KO.COLS).eq('student_id',sid)]);
     if(req!==holdReq)return;                       // another boy was picked meanwhile
     S.holdErr=!!(r.error||o.error);
     const b=KO.boy(o.data,r.data,$('t-class').value);b.passed.forEach(n=>S.passed.add('d'+n));
@@ -335,7 +339,7 @@ const oldStudent=$('t-student').onchange;$('t-student').onchange=e=>{oldStudent?
 const oldClass=$('t-class').onchange;$('t-class').onchange=e=>{oldClass?.(e);$('ka-test').dataset.auto='1';refreshHold();};
 document.querySelectorAll('#nav [data-view=test]').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>{fit();refreshHold();},50)));
 
-fetch('assessments.json?v=2').then(r=>r.json()).then(async j=>{A=j;try{await window.KE?.load();KE.apply(A);}catch{}
+fetch('assessments.json?v=3').then(r=>r.json()).then(async j=>{A=j;try{await window.KE?.load();KE.apply(A);}catch{}
   const sel=$('ka-test');
   for(let n=1;n<=13;n++){const t=A.tests['d'+String(n).padStart(2,'0')];const o=new Option('',`d${n}`);o.dataset.label=`דרגא ${t.darga_heb} · ${heName(t)}`;o.textContent=o.dataset.label;sel.add(o);}
   const o=new Option('','rules');o.dataset.label='כְּלָלִים · rules test';o.textContent=o.dataset.label;sel.add(o);

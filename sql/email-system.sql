@@ -72,3 +72,8 @@ drop policy if exists "admins read log" on email_log;
 drop policy if exists "admins add log" on email_log;
 create policy "admins read log" on email_log for select to authenticated using (is_admin());
 create policy "admins add log" on email_log for insert to authenticated with check (is_admin());
+
+-- Dec 21: one shared message set ('nall' in email_templates) with a {description} per darga, and the
+-- introduction that starts a boy's first email of the school year.
+alter table email_settings add column if not exists descriptions jsonb;
+alter table email_settings add column if not exists first_intro text;
