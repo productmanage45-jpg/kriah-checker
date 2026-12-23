@@ -126,8 +126,8 @@ function emailHtml(it,note){
   if(S.test_mode)h+=`<div style="background:#fff4ce;border:1px solid #e0b600;padding:8px 10px;margin-bottom:14px;font-size:13px"><b>TEST EMAIL.</b> In live mode this would go to: ${esc(it.liveTo||'(no parent email yet)')}${S.cc_melamed?` &nbsp;·&nbsp; CC: ${esc(it.liveCc||'(no melamed email yet)')}`:''}</div>`;
   h+=`<div style="border-bottom:3px solid #1f3864;padding-bottom:8px;margin-bottom:16px"><div style="font-size:20px;font-weight:bold;color:#1f3864">Kriah Report – <span dir="rtl">${esc(v.hename||v.student)}</span></div>
 <div style="font-size:13px;color:#555;margin-top:4px">${[v.class,v.melamed?'כיתת '+v.melamed:'',it.test?KV.title(it.test.test,it.test.round):v.darga,v.hdate].filter(x=>String(x||'').trim()).map(x=>`<span dir="rtl">${esc(x)}</span>`).join(' &nbsp;·&nbsp; ')}</div></div>`;
+  if(S.intro)h+=`<p>${fill(S.intro,v)}</p>`;                       // "ב"ה / To the parents of …"
   if(it.firstOfYear&&S.first_intro)h+=`<p>${fill(S.first_intro,v)}</p>`;
-  if(S.intro)h+=`<p>${fill(S.intro,v)}</p>`;
   // Speed message (Dec 21): goes where the message has {speed} (under the score line), only when accuracy is green or yellow.
   // A message without {speed} gets it right after the message.
   const sp=speedHtml(it);
